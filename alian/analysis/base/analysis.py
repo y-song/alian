@@ -95,6 +95,7 @@ class AnalysisBase:
             self.logger.info("Background estimator config found.")
             self.load_bge = True
             self.bkg_estimator = BkgEstimator(self.cfg.get('bkg_estimator') or {}, self.logger)
+            self.logger.info(f"Background estimator configuration details:\n\n{self.bkg_estimator.bge.description()}\n")
             self.logger.info("Background estimator configured.")
         else:
             self.logger.info("No configuration for background estimation.")
@@ -105,6 +106,7 @@ class AnalysisBase:
             self.logger.info("Constituent subtractor config found.")
             self.load_csubtractor = True
             self.constituent_subtractor = CEventSubtractor(self.cfg.get('constituent_subtractor') or {}, self.logger, bkg_estimator=self.bkg_estimator)
+            self.logger.info(f"Constituent subtractor configuration:\n{self.constituent_subtractor.subtractor.description()}")
             self.logger.info("Constituent subtractor configured.")
         else:
             self.logger.info("No configuration for constituent subtraction.")

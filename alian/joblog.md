@@ -109,6 +109,8 @@
 2031291: 11/15/26. embed_cs.py: perp-cone A/B assignment by reclustering instead of closest ghost  
 2031425: 11/19/26. Implemented pp-OO vertex matching and added prong purity plots  
 2031461: 11/20/26. embed_cs.py: added full-pT perp A/B assignment (Vassu's method)    
+2036234: 11/29/26. embed_cs.py: changed pp anchored to OO MC from trees produced by Vassu to trees produced by Tucker. Now applying sel8Full to the pp events  
+2036369: 11/29/26. embed_cs.py: added pp_gen truth histograms. Ungroomed _matched histograms (pT, R_L axes) now need jet matching only, no SD, so they aren't comparable with 2036234 and earlier. Groomed ones also need SD on the pp gen jet  
 
 # OO JE derived data
 1940255: track QA, 0-100%, jet finder and analysis pT > 10 GeV  
@@ -117,6 +119,7 @@
 1998266: subjobs 9, 10, 18, 45, 52, 53, 54, 57, 60, 68, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 96, 97, 98, 106, 112, 118 didn't run  
 1998422: Rerun failed subjobs from 1998266  
 1998609: Ignore ghosts for track in jet spectrum  
+2037094: 11/30/26. data.py  
 
 # OO MB data
 1943944: 0-100%, jet finder and analysis pT > 10 GeV  
