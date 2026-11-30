@@ -1,15 +1,25 @@
+# run_number, event_sel, occupancy, rct, track_sel, track_mcid, truth_charge and truth_mcid
+# exist only in the LHC26b6_HYL split files (helper/split_mc_tree.py), not in
+# MC_pp_anchored_OO_hadd50; comment them out to read the old files.
 eventTree:
   branches:
-  # - run_number
+  - run_number
   - vtx_z
   - weight
   - ptHat
   - multiplicity
+  - event_sel
+  - occupancy
+  - rct
   - track_pt
   - track_eta
   - track_phi
+  - track_sel
+  - track_mcid
   - truth_pt
   - truth_eta
   - truth_phi
   - truth_e
+  - truth_charge
+  - truth_mcid
   - pdg

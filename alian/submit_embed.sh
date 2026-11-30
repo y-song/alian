@@ -9,7 +9,7 @@
 #SBATCH --mem-per-cpu=5G
 #SBATCH --time=08:00:00
 
-FILE_LIST_PP=list/MC_pp_anchored_OO_hadd50.txt
+FILE_LIST_PP=list/MC_pp_anchored_OO_HYL_split.txt
 FILE_LIST_OO=list/OO_mb.txt
 CONFIG=config/embed_cs.yaml
 ANALYSIS_CODE=analysis/test/embed_cs.py

@@ -63,7 +63,7 @@ Event pairing: |vz_OO - vz_pp| <= analysis.vz_max_diff (see _vz_matched_pairs), 
                                       empty outside +/- vz_max_diff
 
 Example usage (-n caps the number of event pairs):
-python analysis/test/embed_cs.py -i1 /home/youqi/temp/combined1.root -i2 /home/youqi/temp/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
+python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -i2 /rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees/7/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
 """
 
 import argparse
@@ -180,6 +180,7 @@ class EmbeddingAnalysis:
             n_events=-1,
         )
         self.pp_selector = AnalysisSelector.load(pp_cfg)
+        self.pp_particle_selector = TrackSelector(pt_min=self.pp_selector.track.pt_min)
 
         # --- background source (file 2) ---
         oo_cfg = self.cfg.get('oo', {})
@@ -334,7 +335,7 @@ class EmbeddingAnalysis:
     def analyze_event_pair(self, pp_ev, oo_ev):
 
         # --- pp particles, tracks, particle jets and det jets ---
-        pp_particles = get_selected_particles(pp_ev, self.pp_selector.track)
+        pp_particles = get_selected_particles(pp_ev, self.pp_particle_selector)
         pp_tracks = get_selected_tracks(pp_ev, self.pp_selector.track)
         pp_particle_jets = self.pp_particle_jet_finder.find_jets(pp_particles, use_area=False)
         pp_particle_jets = [j for j in pp_particle_jets if j.pt() >= self.pt_min_pp_jet]
