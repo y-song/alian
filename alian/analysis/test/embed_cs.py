@@ -9,7 +9,7 @@ called with rho = 0. The oo jet_finder pT_min / eta_max act on the subtracted je
 
 CS supplies the jet pT, the jet selection, SD (subjets A and B) and the pp matching.
 The EECs use the raw (pre-CS) particles of the CS jet, mapped to its constituents by
-user_index (see _raw_jets): their unmodified pT enters the pair weights and the
+user_index (see _raw_jet): their unmodified pT enters the pair weights and the
 pt_min_eec cut, and the denominators are the subtracted pT (pT,g for subjets). Raw
 particles groomed away are in the jet but in neither subjet.
 
@@ -23,9 +23,30 @@ Jet histograms ("sub_" = subtracted):
   sub_area_{a,b}_sub_pTg_matched      area of CS subjet A / B vs subtracted pT,g
   sub_n[g]_pp_n[g]_matched            CS vs pp constituent count, without the particles
                                       fully removed by CS (kept with pT = 1e-50)
-"_matched" histograms are filled for combined jets that pass SD with
-pT,g >= pt_min_combined_jet, are uniquely matched to a pp det jet, and whose pp jet
-also passes SD. The EEC histograms below use the same selection.
+"_matched" histograms are filled for combined jets uniquely matched to a pp det jet
+(which is itself matched to a pp gen jet). Two selections, following the unfolding
+convention (unfolding/process/make_rms_etc.py, fill_jet_level):
+  ungroomed (pT, R_L axes: *_pT_matched, sub_n_pp_n_matched, sub_area_sub_pT_matched,
+    residual_*_pT_matched, residual_sub_pT_gen_matched, pp_matched_eec,
+    pp_gen_matched_eec, combined_matched_eec): jet matching only, no SD requirement.
+  groomed (everything with pT,g, the subjet EECs, Rg, perp cone and prong matching):
+    in addition SD passes on the combined jet with pT,g >= pt_min_combined_jet, on the
+    pp det jet and on the pp gen jet.
+
+Truth ("pp_gen_" = PYTHIA particle-level jets, matched to pp det jets geometrically):
+  pp_gen_all_pT, pp_gen_all_pTg       all gen jets (pT >= pt_min_pp_jet), before matching; pT,g if SD passes
+  pp_gen_all_eec, pp_gen_all_sdjet_eec, pp_gen_all_eec_{aa,bb,ab}, pp_gen_all_rg
+                                      same as pp_gen_* but for all gen jets
+  pp_gen_pT, pp_gen_pTg               gen jets matched to a pp det jet; pT,g if the gen jet passes SD
+  pp_gen_eec, pp_gen_sdjet_eec, pp_gen_eec_{aa,bb,ab}, pp_gen_rg
+                                      same as pp_* but for the matched gen jets
+  pp_gen_pT[g]_matched, pp_gen_pTg_pp_gen_pT_matched
+  sub_pT[g]_pp_gen_pT[g]_matched      subtracted vs gen pT (pT,g)
+  residual_pp_gen_pT[g]_matched       subtracted - gen pT (pT,g) vs gen pT (pT,g)
+  residual_sub_pT[g]_gen_matched      subtracted - gen pT (pT,g) vs subtracted pT (pT,g)
+  pp_gen_matched_eec, pp_gen_matched_sdjet_eec, pp_gen_matched_eec_{aa,bb,ab}, pp_gen_matched_rg
+"pp_gen_*_matched" use the "_matched" selections above. Jet-level efficiency:
+pp_gen_pT_matched / pp_gen_all_pT (ungroomed), pp_gen_pTg_matched / pp_gen_all_pTg (groomed).
 
 Perp-cone background for the subjet EECs (combined_matched_eec_aa/_ab/_bb) and the
 inclusive EEC (combined_matched_sdjet_eec): two cones of radius perpcone_R at
@@ -204,7 +225,7 @@ class EmbeddingAnalysis:
                                 "have no counterpart in the CS jet and are put in neither subjet A nor B.")
 
         # --- jet finders ---
-        self.pp_particle_jet_finder = JetFinder.load(pp_cfg)
+        self.pp_gen_jet_finder = JetFinder.load(pp_cfg)
         self.pp_jet_finder = JetFinder.load(pp_cfg)
         self.combined_jet_finder = JetFinder.load(oo_cfg)
         self.R = self.pp_jet_finder.R
@@ -334,31 +355,45 @@ class EmbeddingAnalysis:
 
     def analyze_event_pair(self, pp_ev, oo_ev):
 
-        # --- pp particles, tracks, particle jets and det jets ---
+        # --- pp particles, tracks, gen jets and det jets ---
         pp_particles = get_selected_particles(pp_ev, self.pp_particle_selector)
         pp_tracks = get_selected_tracks(pp_ev, self.pp_selector.track)
-        pp_particle_jets = self.pp_particle_jet_finder.find_jets(pp_particles, use_area=False)
-        pp_particle_jets = [j for j in pp_particle_jets if j.pt() >= self.pt_min_pp_jet]
+        pp_gen_jets = self.pp_gen_jet_finder.find_jets(pp_particles, use_area=False)
+        pp_gen_jets = [j for j in pp_gen_jets if j.pt() >= self.pt_min_pp_jet]
         pp_jets_preselect = self.pp_jet_finder.find_jets(pp_tracks, use_area=False)
         pp_jets_preselect = [j for j in pp_jets_preselect if j.pt() >= self.pt_min_pp_jet]
         weight = pp_ev.data['weight']
         pTHat = pp_ev.data['ptHat']
-        if (len(pp_particle_jets) > 0 and pp_particle_jets[0].pt() > 6 * pTHat):
+        if (len(pp_gen_jets) > 0 and pp_gen_jets[0].pt() > 6 * pTHat):
             return
         if (len(pp_jets_preselect) > 0 and pp_jets_preselect[0].pt() > 4 * pTHat):
             return
         pp_jets = self.reject_high_track_pt_jets(pp_jets_preselect)
+        
+        # --- all pp gen jets ---
+        [self.hists['pp_gen_all_pT'].Fill(j.pt(), weight) for j in pp_gen_jets]
+        pp_gen_all_subjets_list = [self.get_subjets(j, self.pt_min_pp_jet) for j in pp_gen_jets]
 
-        # --- match pp det jets to pp partice jets ---
-        pp_jet_matched_indices = self.match_pp_particle_to_pp_det(pp_particle_jets, pp_jets)
+        for j, subjets in zip(pp_gen_jets, pp_gen_all_subjets_list):
+            self.do_eec(j, "pp_gen_all_eec", ew_denom=j.pt(), jet_pt_bin=j.pt(), event_weight=weight)
+            if subjets is None:
+                continue
+            gj, gj_pt, subjet_a, subjet_b = subjets
+            self.hists['pp_gen_all_pTg'].Fill(gj_pt, weight)
+            self.do_subjet_eec(j, subjet_a, subjet_b, "pp_gen_all", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
+
+        # --- match pp det jets to pp gen jets ---
+        pp_jet_matched_indices = self.match_pp_gen_to_pp_det(pp_gen_jets, pp_jets)
+        # ordered by det jet: pp_gen_jets[k] is the truth partner of pp_jets[k] (matches are one-to-one)
+        pp_gen_jets = [pp_gen_jets[g] for g in pp_jet_matched_indices if g >= 0]
         pp_jets = [j for index, j in enumerate(pp_jets) if pp_jet_matched_indices[index] >= 0]
 
         # !!! from now on, only look at pp jets with a truth match !!!
+        # --- pp det jets ---
         [self.hists['pp_pT'].Fill(j.pt(), weight) for j in pp_jets]
         [self.hists['pp_n'].Fill(len(j.constituents()), weight) for j in pp_jets]
-        pp_jet_tracks = [c for j in pp_jets for c in j.constituents()]
         pp_subjets_list = [self.get_subjets(j, self.pt_min_pp_jet) for j in pp_jets] # one entry per jet: (gj, gj_pt, subjet_a, subjet_b), or None if that jet fails grooming
-        
+
         for j, subjets in zip(pp_jets, pp_subjets_list):
             self.do_eec(j, "pp_eec", ew_denom=j.pt(), jet_pt_bin=j.pt(), event_weight=weight)
             if subjets is None:
@@ -367,7 +402,20 @@ class EmbeddingAnalysis:
             self.hists['pp_pTg'].Fill(gj_pt, weight)
             self.do_subjet_eec(j, subjet_a, subjet_b, "pp", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
 
+        # --- pp gen jets, same order as pp_jets ---
+        [self.hists['pp_gen_pT'].Fill(j.pt(), weight) for j in pp_gen_jets]
+        pp_gen_subjets_list = [pp_gen_all_subjets_list[g] for g in pp_jet_matched_indices if g >= 0] # reuse SD from all gen jets
+
+        for j, subjets in zip(pp_gen_jets, pp_gen_subjets_list):
+            self.do_eec(j, "pp_gen_eec", ew_denom=j.pt(), jet_pt_bin=j.pt(), event_weight=weight)
+            if subjets is None:
+                continue
+            gj, gj_pt, subjet_a, subjet_b = subjets
+            self.hists['pp_gen_pTg'].Fill(gj_pt, weight)
+            self.do_subjet_eec(j, subjet_a, subjet_b, "pp_gen", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
+
         # --- combined event: pp jet tracks + oo tracks ---
+        pp_jet_tracks = [c for j in pp_jets for c in j.constituents()]
         oo_tracks = get_selected_tracks(oo_ev, self.oo_selector.track, index_offset=-9999)
         combined = self._combined_event(pp_jet_tracks, oo_tracks)
 
@@ -383,7 +431,7 @@ class EmbeddingAnalysis:
             self.hists['sub_area_sub_pT'].Fill(j.pt(), j.area(), weight)
         self.hists['sub_njet_pp_njet'].Fill(len(pp_jets), len(combined_jets), weight)
 
-        # Match the retained pp det jets to combined jets.
+        # --- match the pp det jets to combined jets ---
         # This starts a fresh matching pass, clearing the truth-match JetInfo.
         combined_jet_matched_indices = self.match_pp_det_to_combined(pp_jets, combined_jets)
 
@@ -407,56 +455,70 @@ class EmbeddingAnalysis:
             if pp_ijet >= 0:
                 self.hists['combined_sub_cutflow'].Fill(3.5, weight) # mutually unique matches
 
-        # --- fill histograms per combined jet ---
+        # --- fill histograms per combined jet matched to a pp det jet ---
         for combined_ijet, j in enumerate(combined_jets):
 
+            pp_ijet = combined_jet_matched_indices[combined_ijet] # -1 if unmatched to pp det
+            if pp_ijet == -1:
+                continue
+            pp_j = pp_jets[pp_ijet]
+            pp_gen_j = pp_gen_jets[pp_ijet] # truth partner of pp_j (same index)
+            combined_constituents = self.real_trk_selector.select_from(j.constituents()) # drop ghosts
+
+            # --- ungroomed: jet matching only, no SD requirement at any level ---
+            self.hists['pp_pT_matched'].Fill(pp_j.pt(), weight)
+            self.hists['pp_gen_pT_matched'].Fill(pp_gen_j.pt(), weight)
+            self.hists['sub_area_sub_pT_matched'].Fill(j.pt(), j.area(), weight)
+            self.hists['sub_pT_pp_pT_matched'].Fill(pp_j.pt(), j.pt(), weight)
+            self.hists['sub_n_pp_n_matched'].Fill(len(pp_j.constituents()), len(combined_constituents), weight)
+            self.hists['residual_pp_pT_matched'].Fill(pp_j.pt(), j.pt()-pp_j.pt(), weight)
+            self.hists['residual_sub_pT_matched'].Fill(j.pt(), j.pt()-pp_j.pt(), weight)
+            self.hists['sub_pT_pp_gen_pT_matched'].Fill(pp_gen_j.pt(), j.pt(), weight)
+            self.hists['residual_pp_gen_pT_matched'].Fill(pp_gen_j.pt(), j.pt()-pp_gen_j.pt(), weight)
+            self.hists['residual_sub_pT_gen_matched'].Fill(j.pt(), j.pt()-pp_gen_j.pt(), weight)
+
+            # Raw counterpart of the CS jet; jet pT stays that of the CS jet
+            j_raw = self._raw_jet(j, combined)
+            self.do_eec(pp_j, "pp_matched_eec", ew_denom=pp_j.pt(), jet_pt_bin=pp_j.pt(), event_weight=weight)
+            self.do_eec(pp_gen_j, "pp_gen_matched_eec", ew_denom=pp_gen_j.pt(), jet_pt_bin=pp_gen_j.pt(), event_weight=weight)
+            self.do_eec(j_raw, "combined_matched_eec", ew_denom=j.pt(), jet_pt_bin=j.pt(), event_weight=weight)
+
+            # --- groomed: SD must pass on the combined (pT,g >= pt_min_combined_jet), pp det and pp gen jets ---
             subjets = self.get_subjets(j, self.pt_min_combined_jet, rho=0.0)
-            if subjets is None:
+            pp_subjets = pp_subjets_list[pp_ijet]
+            pp_gen_subjets = pp_gen_subjets_list[pp_ijet]
+            if subjets is None or pp_subjets is None or pp_gen_subjets is None:
                 continue
             gj, gj_pt, subjet_a, subjet_b = subjets
-            # keep going if combined passes grooming
-
-            pp_ijet = combined_jet_matched_indices[combined_ijet] # -1 if unmatched to pp
-            combined_constituents = self.real_trk_selector.select_from(j.constituents()) # drop ghosts
+            pp_gj, pp_gj_pt, pp_subjet_a, pp_subjet_b = pp_subjets
+            pp_gen_gj, pp_gen_gj_pt, pp_gen_subjet_a, pp_gen_subjet_b = pp_gen_subjets
             combined_g_constituents = self.real_trk_selector.select_from(gj.constituents())
 
-            if (pp_ijet != -1): # mateched to pp
+            self.hists['pp_gen_pTg_matched'].Fill(pp_gen_gj_pt, weight)
+            self.hists['pp_gen_pTg_pp_gen_pT_matched'].Fill(pp_gen_j.pt(), pp_gen_gj_pt, weight)  
+            self.hists['sub_pTg_pp_gen_pTg_matched'].Fill(pp_gen_gj_pt, gj.pt(), weight)
+            self.hists['residual_pp_gen_pTg_matched'].Fill(pp_gen_gj_pt, gj.pt()-pp_gen_gj_pt, weight)
+            self.hists['residual_sub_pTg_gen_matched'].Fill(gj.pt(), gj.pt()-pp_gen_gj_pt, weight)
+            self.do_subjet_eec(pp_gen_j, pp_gen_subjet_a, pp_gen_subjet_b, "pp_gen_matched", ew_denom=pp_gen_gj_pt, jet_pt_bin=pp_gen_gj_pt, event_weight=weight)
 
-                pp_j = pp_jets[pp_ijet]
-                pp_subjets = pp_subjets_list[pp_ijet]
-                if pp_subjets is None:
-                    continue
-                pp_gj, pp_gj_pt, pp_subjet_a, pp_subjet_b = pp_subjets
-                # keep going if pp passes grooming
+            self.hists['pp_pTg_matched'].Fill(pp_gj.pt(), weight)
+            self.hists['pp_pTg_pp_pT_matched'].Fill(pp_j.pt(), pp_gj.pt(), weight)
+            self.hists['sub_pTg_pp_pTg_matched'].Fill(pp_gj.pt(), gj.pt(), weight)
+            self.hists['sub_ng_pp_ng_matched'].Fill(len(pp_gj.constituents()), len(combined_g_constituents), weight)
+            self.hists['residual_pp_pTg_matched'].Fill(pp_gj.pt(), gj.pt()-pp_gj.pt(), weight)
+            self.hists['residual_sub_pTg_matched'].Fill(gj.pt(), gj.pt()-pp_gj.pt(), weight)
+            self.do_subjet_eec(pp_j, pp_subjet_a, pp_subjet_b, "pp_matched", ew_denom=pp_gj_pt, jet_pt_bin=pp_gj_pt, event_weight=weight)
 
-                self.hists['pp_pT_matched'].Fill(pp_j.pt(), weight)
-                self.hists['pp_pTg_matched'].Fill(pp_gj.pt(), weight)
-                self.hists['pp_pTg_pp_pT_matched'].Fill(pp_j.pt(), pp_gj.pt(), weight)
-
-                self.hists['sub_pTg_matched'].Fill(gj.pt(), weight)
-                self.hists['sub_area_sub_pT_matched'].Fill(j.pt(), j.area(), weight)
-                self.hists['sub_area_a_sub_pTg_matched'].Fill(gj.pt(), subjet_a.area(), weight)
-                self.hists['sub_area_b_sub_pTg_matched'].Fill(gj.pt(), subjet_b.area(), weight)
-                self.hists['sub_pT_pp_pT_matched'].Fill(pp_j.pt(), j.pt(), weight)
-                self.hists['sub_pTg_pp_pTg_matched'].Fill(pp_gj.pt(), gj.pt(), weight)
-                self.hists['sub_n_pp_n_matched'].Fill(len(pp_j.constituents()), len(combined_constituents), weight)
-                self.hists['sub_ng_pp_ng_matched'].Fill(len(pp_gj.constituents()), len(combined_g_constituents), weight)
-                self.hists['residual_pp_pT_matched'].Fill(pp_j.pt(), j.pt()-pp_j.pt(), weight)
-                self.hists['residual_sub_pT_matched'].Fill(j.pt(), j.pt()-pp_j.pt(), weight)
-                self.hists['residual_pp_pTg_matched'].Fill(pp_gj.pt(), gj.pt()-pp_gj.pt(), weight)
-                self.hists['residual_sub_pTg_matched'].Fill(gj.pt(), gj.pt()-pp_gj.pt(), weight)
-
-                self.do_eec(pp_j, "pp_matched_eec", ew_denom=pp_j.pt(), jet_pt_bin=pp_j.pt(), event_weight=weight)
-                self.do_subjet_eec(pp_j, pp_subjet_a, pp_subjet_b, "pp_matched", ew_denom=pp_gj_pt, jet_pt_bin=pp_gj_pt, event_weight=weight)
-
-                # Raw counterparts of the CS jet and subjets, wrapped as (j_raw, subjet_a_raw, subjet_b_raw);
-                # jet pT, pT,g and Rg stay those of the CS jet and subjets
-                j_raw, subjet_a_raw, subjet_b_raw = self._raw_jets(j, subjet_a, subjet_b, combined)
-                self.do_eec(j_raw, "combined_matched_eec", ew_denom=j.pt(), jet_pt_bin=j.pt(), event_weight=weight)
-                self.do_subjet_eec(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight, rg=delta_R(subjet_a, subjet_b))
-                self.do_subjet_eec_truth(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
-                self.do_subjet_eec_perpcone(j, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, combined, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
-                self._fill_prong_matching(pp_subjet_a, pp_subjet_b, subjet_a, subjet_b, "combined_matched", pp_jet_pt_bin=pp_gj_pt, jet_pt_bin=gj.pt(), event_weight=weight)
+            self.hists['sub_pTg_matched'].Fill(gj.pt(), weight)
+            self.hists['sub_area_a_sub_pTg_matched'].Fill(gj.pt(), subjet_a.area(), weight)
+            self.hists['sub_area_b_sub_pTg_matched'].Fill(gj.pt(), subjet_b.area(), weight)
+            # Raw counterparts of the CS subjets; pT,g and Rg stay those of the CS subjets
+            subjet_a_raw = self._raw_jet(subjet_a, combined)
+            subjet_b_raw = self._raw_jet(subjet_b, combined)
+            self.do_subjet_eec(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight, rg=delta_R(subjet_a, subjet_b))
+            self.do_subjet_eec_truth(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
+            self.do_subjet_eec_perpcone(j, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, combined, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
+            self._fill_prong_matching(pp_subjet_a, pp_subjet_b, subjet_a, subjet_b, "combined_matched", pp_jet_pt_bin=pp_gj_pt, jet_pt_bin=gj.pt(), event_weight=weight)
 
     # -----------------------------------------------------------------------
     # event building
@@ -487,7 +549,7 @@ class EmbeddingAnalysis:
                 jets.append(j)
         return jets
 
-    def match_pp_particle_to_pp_det(self, particle_jets, det_jets):
+    def match_pp_gen_to_pp_det(self, particle_jets, det_jets):
         """Return the particle-jet index for each det jet, or -1."""
         return self.match_jets(particle_jets, det_jets)
 
@@ -714,7 +776,7 @@ class EmbeddingAnalysis:
 
         jet, subjet_a, subjet_b: the CS jet and subjets.
         jet_raw, subjet_a_raw, subjet_b_raw: the raw counterparts of the CS jet 
-        and subjets (see _raw_jets), which give the jet-side tracks.
+        and subjets (see _raw_jet), which give the jet-side tracks.
         combined: the raw combined event, from which the perp cones are taken.
         """
         perp1 = self.eec_trk_selector.select_from(self._perpcone_parts(jet, combined, +np.pi/2)) # a list of PseudoJets
@@ -753,20 +815,16 @@ class EmbeddingAnalysis:
             self._fill_eec_pairs(perpperp, f"{prefix}_{region}_perpperp", ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
             self._fill_eec_pairs(perp1perp2, f"{prefix}_{region}_perp1perp2", ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
 
-    def _raw_jets(self, jet, subjet_a, subjet_b, parts):
+    def _raw_jet(self, cs_jet, parts):
         """
-        Match subtracted jet constituents with the pre-subtracted ones through user_index
-        This includes particles fully removed by CS, which are kept with pT = 1e-50
-        (remove_zero_pt_particles: false).
+        Match the constituents of a subtracted jet (or subjet) with the pre-subtracted
+        particles through user_index. This includes particles fully removed by CS, which
+        are kept with pT = 1e-50 (remove_zero_pt_particles: false).
 
-        Returns (jet_raw, subjet_a_raw, subjet_b_raw):
-          PseudoJets joined from the raw particles of the CS jet, subjet A and subjet B.
+        Returns a PseudoJet joined from the raw particles of cs_jet.
         """
-        raw = []
-        for cs_jet in (jet, subjet_a, subjet_b):
-            indices = {c.user_index() for c in cs_jet.constituents() if not c.is_pure_ghost()} # {}: set
-            raw.append(fj.join(std.vector[fj.PseudoJet]([p for p in parts if p.user_index() in indices])))
-        return tuple(raw)
+        indices = {c.user_index() for c in cs_jet.constituents() if not c.is_pure_ghost()} # {}: set
+        return fj.join(std.vector[fj.PseudoJet]([p for p in parts if p.user_index() in indices]))
 
     def _fill_eec_pairs(self, pairs, hist_name, *, ew_denom, jet_pt_bin, event_weight=1.0):
         for p1, p2 in pairs:

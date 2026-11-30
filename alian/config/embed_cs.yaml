@@ -236,6 +236,134 @@ output:
       "Matched pp groomed radius;#it{p}_{T,g}^{pp} (GeV);R_{g}",
       jet_pT, RL]
 
+    # --- pp gen (PYTHIA particle-level) jets ---
+
+    pp_gen_all_pT: [1, "pp_gen_all_pT",
+      "All pp gen jet #it{p}_{T};#it{p}_{T}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_all_pTg: [1, "pp_gen_all_pTg",
+      "Groomed pT of all pp gen jets;#it{p}_{T,g}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_all_eec: [2, "pp_gen_all_eec",
+      "pp gen EEC, all gen jets;#it{p}_{T}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_sdjet_eec: [2, "pp_gen_all_sdjet_eec",
+      "pp gen EEC for SD-tagged jets (original constituents), all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_eec_aa: [2, "pp_gen_all_eec_aa",
+      "pp gen EEC AA, all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_eec_bb: [2, "pp_gen_all_eec_bb",
+      "pp gen EEC BB, all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_eec_ab: [2, "pp_gen_all_eec_ab",
+      "pp gen EEC AB (one orientation), all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_rg: [2, "pp_gen_all_rg",
+      "pp gen groomed radius, all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{g}",
+      jet_pT, RL]
+
+    pp_gen_pT: [1, "pp_gen_pT",
+      "pp gen jet #it{p}_{T} (matched to pp det);#it{p}_{T}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_pTg: [1, "pp_gen_pTg",
+      "Groomed pp gen jet #it{p}_{T} (matched to pp det);#it{p}_{T,g}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_eec: [2, "pp_gen_eec",
+      "pp gen EEC;#it{p}_{T}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_sdjet_eec: [2, "pp_gen_sdjet_eec",
+      "pp gen EEC for SD-tagged jets (original constituents);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_eec_aa: [2, "pp_gen_eec_aa",
+      "pp gen EEC AA;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_eec_bb: [2, "pp_gen_eec_bb",
+      "pp gen EEC BB;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_eec_ab: [2, "pp_gen_eec_ab",
+      "pp gen EEC AB (one orientation);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_rg: [2, "pp_gen_rg",
+      "pp gen groomed radius;#it{p}_{T,g}^{gen} (GeV);R_{g}",
+      jet_pT, RL]
+
+    # --- Matched pp gen jets (partner of the matched pp det jet, gen passes SD) ---
+
+    pp_gen_pT_matched: [1, "pp_gen_pT_matched",
+      "Matched pp gen jet #it{p}_{T};#it{p}_{T}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_pTg_matched: [1, "pp_gen_pTg_matched",
+      "Groomed matched pp gen jet #it{p}_{T};#it{p}_{T,g}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_pTg_pp_gen_pT_matched: [2, "pp_gen_pTg_pp_gen_pT_matched",
+      "Groomed pp gen jet #it{p}_{T} vs pp gen jet #it{p}_{T} (matched);#it{p}_{T}^{gen} (GeV);#it{p}_{T,g}^{gen} (GeV)",
+      jet_pT, jet_pT]
+
+    sub_pT_pp_gen_pT_matched: [2, "sub_pT_pp_gen_pT_matched",
+      "Subtracted combined jet #it{p}_{T} vs pp gen jet #it{p}_{T} (matched);#it{p}_{T}^{gen} (GeV);#it{p}_{T}^{sub} (GeV)",
+      jet_pT, jet_pT]
+
+    sub_pTg_pp_gen_pTg_matched: [2, "sub_pTg_pp_gen_pTg_matched",
+      "Subtracted groomed combined jet #it{p}_{T} vs groomed pp gen jet #it{p}_{T} (matched);#it{p}_{T,g}^{gen} (GeV);#it{p}_{T,g}^{sub} (GeV)",
+      jet_pT, jet_pT]
+
+    residual_pp_gen_pT_matched: [2, "residual_pp_gen_pT_matched",
+      "Residual vs pp gen jet #it{p}_{T} (matched);#it{p}_{T}^{gen} (GeV);#it{p}_{T}^{sub} - #it{p}_{T}^{gen} (GeV)",
+      jet_pT, residual]
+
+    residual_sub_pT_gen_matched: [2, "residual_sub_pT_gen_matched",
+      "Residual to gen vs subtracted combined jet #it{p}_{T} (matched);#it{p}_{T}^{sub} (GeV);#it{p}_{T}^{sub} - #it{p}_{T}^{gen} (GeV)",
+      jet_pT, residual]
+
+    residual_pp_gen_pTg_matched: [2, "residual_pp_gen_pTg_matched",
+      "Groomed residual vs groomed pp gen jet #it{p}_{T} (matched);#it{p}_{T,g}^{gen} (GeV);#it{p}_{T,g}^{sub} - #it{p}_{T,g}^{gen} (GeV)",
+      jet_pT, residual]
+
+    residual_sub_pTg_gen_matched: [2, "residual_sub_pTg_gen_matched",
+      "Groomed residual to gen vs subtracted groomed combined jet #it{p}_{T} (matched);#it{p}_{T,g}^{sub} (GeV);#it{p}_{T,g}^{sub} - #it{p}_{T,g}^{gen} (GeV)",
+      jet_pT, residual]
+
+    pp_gen_matched_eec: [2, "pp_gen_matched_eec",
+      "Matched pp gen EEC;#it{p}_{T}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_sdjet_eec: [2, "pp_gen_matched_sdjet_eec",
+      "Matched pp gen EEC for SD-tagged jets (original constituents);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_eec_aa: [2, "pp_gen_matched_eec_aa",
+      "Matched pp gen EEC AA;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_eec_bb: [2, "pp_gen_matched_eec_bb",
+      "Matched pp gen EEC BB;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_eec_ab: [2, "pp_gen_matched_eec_ab",
+      "Matched pp gen EEC AB (one orientation);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_rg: [2, "pp_gen_matched_rg",
+      "Matched pp gen groomed radius;#it{p}_{T,g}^{gen} (GeV);R_{g}",
+      jet_pT, RL]
+
     # --- Matched combined EEC and groomed radius ---
 
     combined_matched_eec: [2, "combined_matched_eec",
