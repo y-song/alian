@@ -12,6 +12,9 @@ __pycache__
 *.make
 *.cmake
 *.dir
+*.so
+*.d
+*.pcm
 *CMakeFiles
 beatrice.py
 Makefile

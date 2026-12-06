@@ -66,7 +66,13 @@ class Run3FileInput(yasp.GenericObject):
         for pbar, root_file_path in zip(pbars, self.file_list):
             # Open the ROOT file and access the tree
             with uproot.open(f"{root_file_path}:{self.tree_name}") as tree:
-                for batch in tree.iterate(self.branches, library="np", step_size=step_size):
+                # read only the listed branches this tree has (e.g. LHC25ae_fix trees have no vtx_z);
+                # a missing branch is absent from event.data, so code that needs it fails there
+                branches = [b for b in self.branches if b in tree]
+                missing = [b for b in self.branches if b not in tree]
+                if missing:
+                    print(f"Branches not in {root_file_path}, not read: {missing}")
+                for batch in tree.iterate(branches, library="np", step_size=step_size):
                     # Iterate over the events in the chunk
                     for event_data in zip(*batch.values()):
                         # event_data is a tuple of 1-D ndarrays for one event, one from each branch

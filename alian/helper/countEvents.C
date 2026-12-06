@@ -38,7 +38,9 @@ Long64_t countEventsInDirectory(const std::string& directory,
       continue;
     }
 
-    if (name.size() < 5 || name.substr(name.size() - 5) != ".root") {
+    // only BerkeleyTree*.root files
+    if (name.rfind("BerkeleyTree", 0) != 0 ||
+        name.size() < 5 || name.substr(name.size() - 5) != ".root") {
       continue;
     }
 
@@ -72,7 +74,7 @@ Long64_t countEventsInDirectory(const std::string& directory,
 void countEvents()
 {
   const std::string baseDirectory =
-      "/rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees";
+      "/rstorage/alice/run3/mc_central/LHC26b6";
 
   Long64_t nFiles = 0;
   Long64_t nSkipped = 0;

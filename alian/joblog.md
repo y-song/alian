@@ -119,7 +119,9 @@
 1998266: subjobs 9, 10, 18, 45, 52, 53, 54, 57, 60, 68, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 96, 97, 98, 106, 112, 118 didn't run  
 1998422: Rerun failed subjobs from 1998266  
 1998609: Ignore ghosts for track in jet spectrum  
-2037094: 11/30/26. data.py  
+2057389: 11/30/26. data.py. Only subjobs 45, 54, 56, 57, 58, 59, 60, 114, 116, 120, 121 finished  
+2060672: zcut = 0.2. Rerun failed subjobs in 2057389.  
+2060549: zcut = 0.1  
 
 # OO MB data
 1943944: 0-100%, jet finder and analysis pT > 10 GeV  
