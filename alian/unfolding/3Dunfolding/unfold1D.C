@@ -1,115 +1,153 @@
 #include <iostream>
+#include <cmath>
+#include <vector>
 #include <TFile.h>
 #include <TH1.h>
+#include <TH2.h>
 #include <TH3.h>
 #include <TSystem.h>
 #include <TString.h>
-// gSystem->Load("libRooUnfold");
-// #include </global/cfs/cdirs/alice/blianggi/RooUnfold/build/RooUnfoldBayes.h>
-// #include </global/cfs/cdirs/alice/blianggi/RooUnfold/build/RooUnfoldResponse.h>
-#include </global/cfs/cdirs/alice/blianggi/mypyjetty/heppy/external/roounfold/roounfold-current/include/RooUnfoldBayes.h>
-#include </global/cfs/cdirs/alice/blianggi/mypyjetty/heppy/external/roounfold/roounfold-current/include/RooUnfoldResponse.h>
+#include <RooUnfoldBayes.h>
+#include <RooUnfoldResponse.h>
+// location: /home/youqi/yasp/software/bundle/hepbase/roounfold/default/include/RooUnfoldBayes.h
 
-// usage
-// FULLSIM / DATA
-// root -q "unfold1D.C(\"/global/cfs/cdirs/alice/kdevero/pp_fullsim_enc/26200088/merged.root\", \"/global/cfs/cdirs/alice/kdevero/pp_enc/25886413/merged.root\", \"unfolded_1D.root\", 5, false)"
+// Warn about target edges that are not edges of the source axis: the source bin
+// straddling such an edge goes entirely to the target bin containing its centre.
+static void check_edges(const TAxis* src, const std::vector<double>& edges, const char* tag)
+{
+    for (double x : edges)
+    {
+        const int b = src->FindBin(x);
+        if (std::fabs(src->GetBinLowEdge(b) - x) > 1e-6)
+        {
+            std::cerr << "Warning: " << tag << " edge " << x << " is not a source bin edge (source bin ["
+                      << src->GetBinLowEdge(b) << ", " << src->GetBinUpEdge(b) << "))" << std::endl;
+        }
+    }
+}
 
-// TEST
-// root -q "unfold1D.C(\"./preunfold_rm1D_test.root\", \"./preunfold_data_test.root\", \"unfolded_1D_test.root\", 3, false)"
+// Rebin a 1D histogram onto variable edges: each source bin (under/overflow included) goes to the target bin holding its centre.
+static TH1D* rebin_1d(const TH1* src, const std::vector<double>& edges, const char* name)
+{
+    TH1D* h = new TH1D(name, src->GetTitle(), edges.size() - 1, edges.data());
+    h->GetXaxis()->SetTitle(src->GetXaxis()->GetTitle());
+    const TAxis* ax = src->GetXaxis();
+    for (int i = 0; i <= ax->GetNbins() + 1; ++i)
+    {
+        const double c = src->GetBinContent(i);
+        const double e = src->GetBinError(i);
+        if (c == 0 && e == 0)
+        {
+            continue;
+        }
+        const int t = h->GetXaxis()->FindBin(ax->GetBinCenter(i));
+        const double old_e = h->GetBinError(t);
+        h->SetBinContent(t, h->GetBinContent(t) + c);
+        h->SetBinError(t, std::sqrt(old_e * old_e + e * e));
+    }
+    return h;
+}
 
-// TEST
-// root -q "unfold1D.C(\"./output_mc/merged.root\", \"./output_data/AnalysisResults.root\", \"unfolded_1D_test.root\", 3, false)"
-
-// root -q unfold1D.C
-
-// gSystem->Load("libRooUnfold");
-
-//const TString& rm_file="/global/cfs/cdirs/alice/blianggi/mypyjetty/analysis/testing/response.root", //"/global/cfs/cdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/blianggi/jse/rms/57911278/response_groomed_forunfolding_merged.root", //58411425
-//const TString& data_file="/global/cfs/cdirs/alice/blianggi/mypyjetty/analysis/testing/AnalysisResults.root", //"/global/cfs/cdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/blianggi/jse/data/58416144/AnalysisResultsMerged_groomedbins.root",
-              
-void unfold1D(const TString& rm_file="/global/cfs/cdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/blianggi/jse/rms/60403841/response_groomed_forunfolding_merged.root", //58411425
-              const TString& data_file="/global/cfs/cdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/blianggi/jse/data/60320414/AnalysisResultsMerged_groomedbins.root",
-              const TString& outfile="/global/cfs/cdirs/alice/blianggi/mypyjetty/storage/jse/rootfiles/unfolding/unfolded1D.root",
-              int iter=9, bool do_purity=true) {
-    
-    // gSystem->Load("libRooUnfold");
-    // gSystem->Load("libRooUnfold.so");
-
-    // Set ROOT to batch mod
-    gROOT->SetBatch(true);
+void unfold1D(int iter = 5)
+{
     TH1::SetDefaultSumw2(true); // covers both 1D and 3D histogram since TH2 inherits from TH1
+    const std::vector<double> det_edges = {20, 40, 60, 80, 100, 120, 150};
+    const std::vector<double> gen_edges = {5, 10, 20, 40, 60, 80, 100, 120, 150, 200}; // gen pT,g >= pt_min_pp_jet = 5 GeV in embed_cs.py, so the source bin [4, 6) only holds 5-6 GeV entries and the "gen edge 5" warning below is harmless.
 
     // Error treatment for unfolding
     RooUnfold::ErrorTreatment errorTreatment = RooUnfold::kCovariance;
-
-    // Open inputs
-    // RM
-    TFile* f = new TFile(rm_file);
-    RooUnfoldResponse* response1D = (RooUnfoldResponse*) f->Get("roounfold_response_1D_groomed_oldversion"); // response1D, reco1D_gen1D
-
-    // DATA
-    TFile* f_data = new TFile(data_file);
-    TH1D* h1_raw = (TH1D*) f_data->Get("groomed_sd0.1_jet_pt_raw1D"); //raw1D
-    // do not close these, if think its because the program reads directly from the files and does NOT copy it into memory
-
-    // purity and efficiency correction
-    TH1D* purity;
-    TH1D* efficiency;
-    if (do_purity)
+    
+    // --- response matrix ---
+    TFile* f = new TFile("/rstorage/youqi/2036369/AnalysisResultsFinal.root");
+    TH2* h2_gen_det_src = (TH2*) f->Get("sub_pTg_pp_gen_pTg_matched");
+    if (!h2_gen_det_src)
     {
-        cout<<"purity correction is running"<<endl;
-        TH1D* h1_reco = (TH1D*) f->Get("jet_match_rec_pur_num_groomed"); //"reco1D");
-        TH1D* h1_reco_unmatched = (TH1D*) f->Get("jet_all_rec_pur_den_groomed"); //"reco1D_unmatched");
-        h1_reco->Sumw2(1);
-        h1_reco_unmatched->Sumw2(1);
-        purity = (TH1D*) h1_reco->Clone("purity");
-        // TH1D* rec_num_in = response1D->Hresponse()->ProjectionX("rec_num_inTruthRange", 1, response1D->Hresponse()->GetNbinsY()); // TEMPORARY FIX
-        // purity = (TH1D*) rec_num_in->Clone("purity"); // TEMPORARY FIX
-        purity->Divide(h1_reco_unmatched); // (reco / reco_unmatched)
-        h1_raw->Multiply(purity);
-        
+        std::cerr << "sub_pTg_pp_gen_pTg_matched not found in " << f->GetName() << std::endl;
+        return;
+    }
+    const TAxis* ax_gen = h2_gen_det_src->GetXaxis();
+    const TAxis* ax_det = h2_gen_det_src->GetYaxis();
+    check_edges(ax_det, det_edges, "det");
+    check_edges(ax_gen, gen_edges, "gen");
+    
+    TH2D* h2_resp = new TH2D("h2_resp_pTg", "response;det #it{p}_{T,g};gen #it{p}_{T,g}",
+        det_edges.size() - 1, det_edges.data(), gen_edges.size() - 1, gen_edges.data());
+    // flip x and y axes and rebin: x = det, y = gen
+    // Each source bin goes to the target bin holding its center. Source under/overflow
+    // and pT outside the new ranges land in the target under/overflow, so matched jets
+    // with det pT,g outside 20-150 count as misses in the truth projection below.
+    for (int ig = 0; ig <= ax_gen->GetNbins() + 1; ++ig)
+    {
+        for (int id = 0; id <= ax_det->GetNbins() + 1; ++id)
+        {
+            const double c = h2_gen_det_src->GetBinContent(ig, id);
+            const double e = h2_gen_det_src->GetBinError(ig, id);
+            if (c == 0 && e == 0)
+            {
+                continue;
+            }
+            const int tx = h2_resp->GetXaxis()->FindBin(ax_det->GetBinCenter(id));
+            const int ty = h2_resp->GetYaxis()->FindBin(ax_gen->GetBinCenter(ig));
+            const double old_e = h2_resp->GetBinError(tx, ty);
+            h2_resp->SetBinContent(tx, ty, h2_resp->GetBinContent(tx, ty) + c);
+            h2_resp->SetBinError(tx, ty, std::sqrt(old_e * old_e + e * e));
+        }
     }
 
-    TH1D* h1_gen = (TH1D*) f->Get("jet_match_gen_eff_num_groomed"); //"gen1D");
-    TH1D* h1_gen_unmatched = (TH1D*) f->Get("jet_all_gen_eff_den_groomed"); //"gen1D_unmatched");
-    h1_gen->Sumw2(1);
-    h1_gen_unmatched->Sumw2(1);
-    efficiency = (TH1D*) h1_gen->Clone("efficiency");
-    efficiency->Divide(h1_gen_unmatched);
-    // h1_raw->Divide(efficiency);
+    TH1D* h1_det = h2_resp->ProjectionX("h1_det_pTg");
+    TH1D* h1_gen = h2_resp->ProjectionY("h1_gen_pTg");
+    RooUnfoldResponse* response1D = new RooUnfoldResponse(h1_det, h1_gen, h2_resp, "response1D_pTg", "1D pTg response");
 
-    // Create output file
-    TFile* fout = new TFile(outfile, "RECREATE");
+    // --- data ---
+    TFile* f_data = new TFile("/rstorage/youqi/2057389/AnalysisResultsFinal.root");
+    TH1* h1_data_src = (TH1*) f_data->Get("sub_pTg");
+    if (!h1_data_src)
+    {
+        std::cerr << "sub_pTg not found in " << f_data->GetName() << std::endl;
+        return;
+    }
+    check_edges(h1_data_src->GetXaxis(), det_edges, "data");
+    TH1D* h1_data = rebin_1d(h1_data_src, det_edges, "h1_data_pTg");
 
-    for (int i = 1; i <= iter; ++i) {
-        // Unfold the 3D histogram
-        RooUnfoldBayes unfold1D(response1D, h1_raw, i);
+    // --- efficiency ---
+    TH1* h1_gen_all_src = (TH1*) f->Get("pp_gen_all_pTg");
+    if (!h1_gen_all_src)
+    {
+        std::cerr << "pp_gen_all_pTg not found in " << f->GetName() << std::endl;
+        return;
+    }
+    check_edges(h1_gen_all_src->GetXaxis(), gen_edges, "gen_all");
+    TH1D* h1_gen_all = rebin_1d(h1_gen_all_src, gen_edges, "h1_gen_all_pTg");
+    TH1D* efficiency = (TH1D*) h1_gen->Clone("efficiency");
+    efficiency->Divide(h1_gen_all);
+
+    TFile* fout = new TFile("/home/youqi/alian/alian/output/unfold1D_test.root", "RECREATE");
+
+    for (int i = 1; i <= iter; ++i)
+    {
+        // Unfold the 1D histogram
+        RooUnfoldBayes unfold1D(response1D, h1_data, i);
         TH1* hunf1D = (TH1*)unfold1D.Hunfold(errorTreatment);
-        // TH1* hfold1D = response1D->ApplyToTruth (hunf1D, "");
 
         // Clone and name histograms
         TH1* htempUnf1D = (TH1*)hunf1D->Clone(TString::Format("Baysian_Unfolded1Diter%d", i));
-        // TH1* htempFold1D = (TH1*)hfold1D->Clone(TString::Format("Baysian_Folded1Diter%d", i));
 
         // efficiency correction done here
-        if (do_purity) htempUnf1D->Divide(efficiency);   // final, efficiency-corrected
+        htempUnf1D->Divide(efficiency);   // final, efficiency-corrected
         
         // Write histograms to output file
         htempUnf1D->Write();
-        // htempFold1D->Write(); 
     }
 
     // Make TH2Ds out of response matricies, add to output file
     TH2D* matrix1D = (TH2D*) response1D->Hresponse();
     matrix1D->SetName("matrix1D");
     matrix1D->Write();
-
-    if (do_purity)
-    {
-        purity->Write();
-        efficiency->Write();
-    }
-    h1_raw->Write(); // note this raw data is now purity-corrected, use it to compare with folded result
+    h1_det->Write();
+    h1_data->Write();
+    h1_gen->Write();
+    h1_gen_all->Write();
+    efficiency->Write();
 
     // Write output file
     fout->Write();
