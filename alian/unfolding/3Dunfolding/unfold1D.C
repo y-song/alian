@@ -121,7 +121,15 @@ void unfold1D(int iter = 5)
     TH1D* efficiency = (TH1D*) h1_gen->Clone("efficiency");
     efficiency->Divide(h1_gen_all);
 
-    TFile* fout = new TFile("/home/youqi/alian/alian/output/unfold1D_test.root", "RECREATE");
+    // Copy of the efficiency with zero errors: dividing by it scales the unfolded
+    // result without adding the efficiency's MC-statistics error in quadrature.
+    TH1D* efficiency_noerr = (TH1D*) efficiency->Clone("efficiency_noerr");
+    for (int b = 0; b <= efficiency_noerr->GetNbinsX() + 1; ++b)
+    {
+        efficiency_noerr->SetBinError(b, 0.);
+    }
+
+    TFile* fout = new TFile("/home/youqi/alian/alian/output/unfold1D_no_eff_err.root", "RECREATE");
 
     for (int i = 1; i <= iter; ++i)
     {
@@ -133,7 +141,7 @@ void unfold1D(int iter = 5)
         TH1* htempUnf1D = (TH1*)hunf1D->Clone(TString::Format("Baysian_Unfolded1Diter%d", i));
 
         // efficiency correction done here
-        htempUnf1D->Divide(efficiency);   // final, efficiency-corrected
+        htempUnf1D->Divide(efficiency_noerr);   // final, efficiency-corrected (efficiency error ignored)
         
         // Write histograms to output file
         htempUnf1D->Write();
