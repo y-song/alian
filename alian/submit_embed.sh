@@ -19,6 +19,7 @@ if [ "$SLURM_ARRAY_TASK_ID" -eq 0 ]; then
     cp submit_embed.sh "$OUTPUT_DIR"
     cp "$CONFIG" "$OUTPUT_DIR"
     cp "$ANALYSIS_CODE" "$OUTPUT_DIR"
+    cp analysis/base/eec_utils.py "$OUTPUT_DIR" # shared SD/EEC code (SubjetEECMixin)
 fi
 
 TEMP_DIR=/scratch/u/youqi/$SLURM_ARRAY_JOB_ID/$SLURM_ARRAY_TASK_ID
