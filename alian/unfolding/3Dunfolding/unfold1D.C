@@ -149,7 +149,5 @@ void unfold1D(int iter = 5)
     h1_gen_all->Write();
     efficiency->Write();
 
-    // Write output file
-    fout->Write();
     fout->Close();
 }
