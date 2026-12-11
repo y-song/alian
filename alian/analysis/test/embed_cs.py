@@ -1,87 +1,48 @@
 #!/usr/bin/env python3
 """
-Embeds pp detector-level jet tracks in an OO MB event, like embed_perpcone.py, but
-removes the background with constituent subtraction (CS) instead of rho*A. The
-combined event is subtracted with the ConstituentSubtractor (constituent_subtractor
-block, rho from the bkg_estimator block) and clustered with explicit ghosts, so the
-combined jets are already subtracted: j.pt() is the subtracted pT and get_subjets is
-called with rho = 0. The oo jet_finder pT_min / eta_max act on the subtracted jets.
+Embeds pp det-level jet tracks in an OO MB event (paired by vz, see _vz_matched_pairs)
+and removes the background with constituent subtraction (CS). CS gives the jet pT,
+selection, SD subjets and pp matching; the EECs use the raw tracks of the CS jet
+(_raw_jet), normalized by the subtracted pT (pT,g).
 
-CS supplies the jet pT, the jet selection, SD (subjets A and B) and the pp matching.
-The EECs use the raw (pre-CS) particles of the CS jet, mapped to its constituents by
-user_index (see _raw_jet): their unmodified pT enters the pair weights and the
-pt_min_eec cut, and the denominators are the subtracted pT (pT,g for subjets). Raw
-particles groomed away are in the jet but in neither subjet.
+Histograms ("sub_" = CS jet, "pp_" = pp det, "pp_gen_" = pp gen, "combined_" = embedded):
+  sub_*, residual_*             CS jet pT, pT,g, area, multiplicity; vs and minus pp / gen
+  pp_*, pp_gen_*                pp det / gen jet pT, EECs and Rg; pp_gen_all_* before matching
+  *_eec, *_sdjet_eec, *_eec_{aa,bb,ab}, *_rg   EEC of the jet, SD jet, subjet pairs; Rg
+  combined_matched_*_{jetperp,perpperp,perp1perp2}   perp-cone terms
+  combined_matched_*_{sigsig,sigbkg,bkgbkg}          embedded EEC split by pair truth origin
+  combined_matched_perp_assign[_rg]                  perp particle A/B/neither assignment
+  combined_matched_prong_match  pp vs CS subjet prong matching (PRONG_CATEGORY)
+  delta_vz                      vz_OO - vz_pp of each pair
+"_matched": jet matched to a pp det jet matched to a gen jet; groomed ones also need SD
+to pass at all three levels, except sub_pTg_matched_to_ungroomed_only: jets matched as
+ungroomed jets, with SD passing on the combined jet only (pT,g >= pt_min_combined_jet).
+1 - sub_pTg_matched / sub_pTg_matched_to_ungroomed_only is the fraction of those where SD
+fails on the pp det or gen jet.
+signal_xy ~ eec_xy - (jetperp - perp1perp2) - perpperp.
+The perp-cone terms (+ perp_assign) and prong_match are filled only if analysis.do_perpcone
+/ analysis.do_prong_matching are true (default true); otherwise they stay empty.
 
-Jet histograms ("sub_" = subtracted):
-  sub_pT, sub_area_sub_pT             all CS jets, before SD
-  sub_pTg_matched                     subtracted pT,g
-  sub_pT_pp_pT_matched, sub_pTg_pp_pTg_matched   subtracted vs pp pT (pT,g)
-  residual_sub_pT[g]_matched          subtracted - pp pT vs subtracted pT (pT,g)
-  residual_pp_pTg_matched             subtracted - pp pT,g vs pp pT,g
-  sub_area_sub_pT_matched             area of the subtracted jet vs subtracted pT
-  sub_area_{a,b}_sub_pTg_matched      area of CS subjet A / B vs subtracted pT,g
-  sub_n[g]_pp_n[g]_matched            CS vs pp constituent count, without the particles
-                                      fully removed by CS (kept with pT = 1e-50)
-"_matched" histograms are filled for combined jets uniquely matched to a pp det jet
-(which is itself matched to a pp gen jet). Two selections, following the unfolding
-convention (unfolding/process/make_rms_etc.py, fill_jet_level):
-  ungroomed (pT, R_L axes: *_pT_matched, sub_n_pp_n_matched, sub_area_sub_pT_matched,
-    residual_*_pT_matched, residual_sub_pT_gen_matched, pp_matched_eec,
-    pp_gen_matched_eec, combined_matched_eec): jet matching only, no SD requirement.
-  groomed (everything with pT,g, the subjet EECs, Rg, perp cone and prong matching):
-    in addition SD passes on the combined jet with pT,g >= pt_min_combined_jet, on the
-    pp det jet and on the pp gen jet.
-
-Truth ("pp_gen_" = PYTHIA particle-level jets, matched to pp det jets geometrically):
-  pp_gen_all_pT, pp_gen_all_pTg       all gen jets (pT >= pt_min_pp_jet), before matching; pT,g if SD passes
-  pp_gen_all_eec, pp_gen_all_sdjet_eec, pp_gen_all_eec_{aa,bb,ab}, pp_gen_all_rg
-                                      same as pp_gen_* but for all gen jets
-  pp_gen_pT, pp_gen_pTg               gen jets matched to a pp det jet; pT,g if the gen jet passes SD
-  pp_gen_eec, pp_gen_sdjet_eec, pp_gen_eec_{aa,bb,ab}, pp_gen_rg
-                                      same as pp_* but for the matched gen jets
-  pp_gen_pT[g]_matched, pp_gen_pTg_pp_gen_pT_matched
-  sub_pT[g]_pp_gen_pT[g]_matched      subtracted vs gen pT (pT,g)
-  residual_pp_gen_pT[g]_matched       subtracted - gen pT (pT,g) vs gen pT (pT,g)
-  residual_sub_pT[g]_gen_matched      subtracted - gen pT (pT,g) vs subtracted pT (pT,g)
-  pp_gen_matched_eec, pp_gen_matched_sdjet_eec, pp_gen_matched_eec_{aa,bb,ab}, pp_gen_matched_rg
-"pp_gen_*_matched" use the "_matched" selections above. Jet-level efficiency:
-pp_gen_pT_matched / pp_gen_all_pT (ungroomed), pp_gen_pTg_matched / pp_gen_all_pTg (groomed).
-
-Perp-cone background for the subjet EECs (combined_matched_eec_aa/_ab/_bb) and the
-inclusive EEC (combined_matched_sdjet_eec): two cones of radius perpcone_R at
-phi +/- pi/2 of the ungroomed jet axis, from the raw combined event, rotated under
-the jet. Their particles are assigned to A, B or neither (groomed away) by
-reclustering each cone with the CS jet (see _assign_to_subjets).
-
-Filled per subjet pair type xy in (aa, ab, bb), with P1 (P2) the perp cone at
-phi + pi/2 (phi - pi/2):
-  combined_matched_eec_xy_jetperp     jet-P1 cross pairs
-  combined_matched_eec_xy_perpperp    P1-P1 pairs
-  combined_matched_eec_xy_perp1perp2  P1-P2 cross pairs
-The jet-jet term is combined_matched_eec_xy itself. Pair orientations follow
-combined_matched_eec_xy (both orders for aa/bb, one A-B orientation for ab), so
-  signal_xy ~ eec_xy - (jetperp_xy - perp1perp2_xy) - perpperp_xy
-
-For closure, combined_matched_eec_xy is also split by the truth origin of the
-two raw tracks (pp: user_index >= 0, OO: user_index < 0):
-  combined_matched_eec_xy_sigsig      pp-pp pairs   (compare to signal_xy)
-  combined_matched_eec_xy_sigbkg      pp-OO pairs   (compare to jetperp_xy - perp1perp2_xy)
-  combined_matched_eec_xy_bkgbkg      OO-OO pairs   (compare to perpperp_xy)
-with sigsig + sigbkg + bkgbkg = combined_matched_eec_xy.
-
-Assignment diagnostics (see _fill_assign_diagnostics):
-  combined_matched_perp_assign[_rg]   perp particle category (A, B, neither) vs pT,g [R_g]
-
-Subjet prong matching of pp det subjets to CS subjets, same "_matched" selection
-(definition in _fill_prong_matching, categories in PRONG_CATEGORY):
-  combined_matched_prong_match        category vs pp pT,g and CS pT,g (subjet EEC binning)
-Leading purity = categories {0, 1, 3} / all; subleading purity = {0, 2, 4} / all.
-Each matched jet fills it once, so the category axis sums to sub_pTg_matched.
-
-Event pairing: |vz_OO - vz_pp| <= analysis.vz_max_diff (see _vz_matched_pairs), else 1:1.
-  delta_vz                            vz_OO - vz_pp of every analysed pair (unweighted);
-                                      empty outside +/- vz_max_diff
+3D subjet EEC response (analysis.fill_response, default false), xy in (aa, ab, bb), axes
+(pT,g, R_L, w), pairs and w as in analysis/base/eec_utils.py (each unordered pair once).
+The 3D unfolding code in unfolding/3Dunfolding/ still reads the old groomed_{AA,AB,BB}_* names.
+  response_roounfold_eec_xy   RooUnfoldResponse: det = CS jet (CS pT,g, raw tracks),
+                              truth = pp gen jet; det-gen pairs matched by MC label
+                              (track_mcid / truth_mcid); unmatched gen pairs are Miss()
+  h3_reco_all_eec_xy          all det pairs of groomed matched jets, incl. OO tracks
+                              (2D equivalent: combined_matched_eec_xy)
+  h3_reco_matched_eec_xy      det pairs with a gen partner (= response measured)
+  h3_gen_matched_eec_xy       gen pairs with a det partner
+  h3_gen_all_eec_xy           all gen pairs of all gen jets passing SD (pp_gen_all_pTg)
+                              (2D equivalent: pp_gen_all_eec_xy)
+A 2D equivalent has the same pairs from the same jets, with w as the fill weight instead of
+an axis, aa/bb counted in both orders (2x), and finer binning (jet_pT x RL vs resp_*).
+Pair purity = reco_matched / reco_all removes the pairs with an OO track or unmatched labels.
+Jets with SD passing on the combined jet but failing on the pp det or gen jet are in neither
+the response nor reco_all, as in the 1D response (sub_pTg_pp_gen_pTg_matched); their rate is
+1 - sub_pTg_matched / sub_pTg_matched_to_ungroomed_only. Unlike
+make_rms_etc.py, reco_all has no pairs from unmatched combined jets (no jet-level purity),
+and the response misses come from matched jets only (jet efficiency corrected separately).
 
 Example usage (-n caps the number of event pairs):
 python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -i2 /rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees/7/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
@@ -103,6 +64,7 @@ from cppyy.gbl import std
 from ROOT import (
     TFile, TH2F, TCanvas, TGraph, TEllipse, TLegend,
     kBlack, kRed, kBlue, kGreen,
+    RooUnfoldResponse,
 )
 from alian.analysis.base import (
     AnalysisSelector, JetFinder,
@@ -110,6 +72,9 @@ from alian.analysis.base import (
 )
 from alian.analysis.base.bkg_estimator import BkgEstimator
 from alian.analysis.base.csubtractor import CEventSubtractor
+from alian.analysis.base.eec_utils import (
+    subjet_pairs, pair_coords, fill_pairs_3d, match_pairs,
+)
 from alian.analysis.base.output import Output
 from alian.analysis.base.selector import TrackSelector
 from alian.analysis.base.event import Event, get_selected_tracks, get_selected_particles
@@ -190,6 +155,11 @@ class EmbeddingAnalysis:
         self.vz_max_diff = getattr(self, 'vz_max_diff', None) or 0
         self.vz_buffer_max = getattr(self, 'vz_buffer_max', 10000)
         self.vz_counts = Counter()
+        
+        # optional parts (analysis block): perp-cone terms, prong matching, 3D response
+        self.do_perpcone = getattr(self, 'do_perpcone', True)
+        self.do_prong_matching = getattr(self, 'do_prong_matching', True)
+        self.fill_response = getattr(self, 'fill_response', False)
 
         # --- signal source (file 1) ---
         pp_cfg = self.cfg.get('pp', {})
@@ -242,6 +212,17 @@ class EmbeddingAnalysis:
 
         self.output = Output.load(self.cfg)
         self.hists = self.output.hists
+
+        # --- 3D subjet EEC responses, binned like the booked h3_{reco,gen}_matched_eec_* ---
+        # (not booked in the config: written by save())
+        self.responses = {}
+        if self.fill_response:
+            for lab in ("aa", "ab", "bb"): # the keys of subjet_pairs (eec_utils.py)
+                name = f'response_roounfold_eec_{lab}'
+                self.responses[lab] = RooUnfoldResponse(
+                    self.hists[f'h3_reco_matched_eec_{lab}'], self.hists[f'h3_gen_matched_eec_{lab}'], name, name)
+        self.logger.info(f"Optional parts: do_perpcone={self.do_perpcone}, do_prong_matching={self.do_prong_matching}, "
+                         f"fill_response={self.fill_response}")
         self.logger.info("Embedding analysis initialized.")
 
     # -----------------------------------------------------------------------
@@ -381,6 +362,10 @@ class EmbeddingAnalysis:
             gj, gj_pt, subjet_a, subjet_b = subjets
             self.hists['pp_gen_all_pTg'].Fill(gj_pt, weight)
             self.do_subjet_eec(j, subjet_a, subjet_b, "pp_gen_all", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
+            if self.fill_response:
+                gen_pairs = subjet_pairs(subjet_a, subjet_b, self.eec_trk_selector)
+                for lab, lab_pairs in gen_pairs.items():
+                    fill_pairs_3d(self.hists[f'h3_gen_all_eec_{lab}'], lab_pairs, gj_pt, weight)
 
         # --- match pp det jets to pp gen jets ---
         pp_jet_matched_indices = self.match_pp_gen_to_pp_det(pp_gen_jets, pp_jets)
@@ -425,7 +410,8 @@ class EmbeddingAnalysis:
         sub_combined = self.constituent_subtractor.process_event(combined)
         
         # --- combined jets: cluster CS combined event ---
-        combined_jets = self.combined_jet_finder.find_jets(sub_combined, use_area=True)
+        combined_jets_preselect = self.combined_jet_finder.find_jets(sub_combined, use_area=True)
+        combined_jets = self.reject_high_track_pt_jets(combined_jets_preselect)
         for j in combined_jets:
             self.hists['sub_pT'].Fill(j.pt(), weight)
             self.hists['sub_area_sub_pT'].Fill(j.pt(), j.area(), weight)
@@ -487,9 +473,12 @@ class EmbeddingAnalysis:
             subjets = self.get_subjets(j, self.pt_min_combined_jet, rho=0.0)
             pp_subjets = pp_subjets_list[pp_ijet]
             pp_gen_subjets = pp_gen_subjets_list[pp_ijet]
-            if subjets is None or pp_subjets is None or pp_gen_subjets is None:
+            if subjets is None:
                 continue
             gj, gj_pt, subjet_a, subjet_b = subjets
+            self.hists['sub_pTg_matched_to_ungroomed_only'].Fill(gj.pt(), weight)
+            if pp_subjets is None or pp_gen_subjets is None:
+                continue
             pp_gj, pp_gj_pt, pp_subjet_a, pp_subjet_b = pp_subjets
             pp_gen_gj, pp_gen_gj_pt, pp_gen_subjet_a, pp_gen_subjet_b = pp_gen_subjets
             combined_g_constituents = self.real_trk_selector.select_from(gj.constituents())
@@ -517,8 +506,12 @@ class EmbeddingAnalysis:
             subjet_b_raw = self._raw_jet(subjet_b, combined)
             self.do_subjet_eec(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight, rg=delta_R(subjet_a, subjet_b))
             self.do_subjet_eec_truth(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
-            self.do_subjet_eec_perpcone(j, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, combined, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
-            self._fill_prong_matching(pp_subjet_a, pp_subjet_b, subjet_a, subjet_b, "combined_matched", pp_jet_pt_bin=pp_gj_pt, jet_pt_bin=gj.pt(), event_weight=weight)
+            if self.fill_response:
+                self._fill_response(subjet_a_raw, subjet_b_raw, gj.pt(), pp_gen_subjet_a, pp_gen_subjet_b, pp_gen_gj_pt, pp_ev, weight)
+            if self.do_perpcone:
+                self.do_subjet_eec_perpcone(j, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, combined, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
+            if self.do_prong_matching:
+                self._fill_prong_matching(pp_subjet_a, pp_subjet_b, subjet_a, subjet_b, "combined_matched", pp_jet_pt_bin=pp_gj_pt, jet_pt_bin=gj.pt(), event_weight=weight)
 
     # -----------------------------------------------------------------------
     # event building
@@ -815,6 +808,54 @@ class EmbeddingAnalysis:
             self._fill_eec_pairs(perpperp, f"{prefix}_{region}_perpperp", ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
             self._fill_eec_pairs(perp1perp2, f"{prefix}_{region}_perp1perp2", ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
 
+    def _fill_response(self, subjet_a, subjet_b, pt_g, gen_subjet_a, gen_subjet_b, gen_pt_g, pp_ev, weight):
+        """
+        3D subjet EEC response (see the docstring) for one groomed matched jet.
+
+        subjet_a, subjet_b: raw counterparts of the CS subjets (_raw_jet); pt_g: CS pT,g.
+        gen_subjet_a, gen_subjet_b, gen_pt_g: the same for the matched pp gen jet.
+        Pairs are matched by MC label: track_mcid of a pp track (user_index >= 0) and
+        truth_mcid of a gen particle; OO tracks have no label, so pairs with an OO track
+        are only in h3_reco_all_eec_*.
+        """
+        track_mcid = pp_ev.data['track_mcid']
+        truth_mcid = pp_ev.data['truth_mcid']
+
+        def det_label(p):
+            if p.user_index() < 0:
+                return None
+            label = int(track_mcid[p.user_index()])
+            return label if label >= 0 else None
+
+        def gen_label(p):
+            return int(truth_mcid[p.user_index()])
+
+        det_pairs = subjet_pairs(subjet_a, subjet_b, self.eec_trk_selector)
+        gen_pairs = subjet_pairs(gen_subjet_a, gen_subjet_b, self.eec_trk_selector)
+        # a dictionary of lists of tuples of fj.PseudoJet. looks like this:
+        # {
+        #     "aa": [(a0, a1), (a0, a2), (a1, a2)],
+        #     "ab": [(a0, b0), (a0, b1), (a1, b0), (a1, b1), (a2, b0), (a2, b1)],
+        #     "bb": [(b0, b1)]
+        # }
+
+        for lab in det_pairs: # same keys as gen_pairs
+            fill_pairs_3d(self.hists[f'h3_reco_all_eec_{lab}'], det_pairs[lab], pt_g, weight)
+            matched, _, gen_unmatched = match_pairs(det_pairs[lab], gen_pairs[lab], det_label, gen_label)
+            # det_label is a function, passed in for callback in match_pairs
+            # matched is ((track 1, track 2), (truth 1, truth 2))
+            
+            response = self.responses[lab]
+            for d, g in matched:
+                rl_d, w_d = pair_coords(d, pt_g)
+                rl_g, w_g = pair_coords(g, gen_pt_g)
+                response.Fill(pt_g, rl_d, w_d, gen_pt_g, rl_g, w_g, weight)
+                self.hists[f'h3_reco_matched_eec_{lab}'].Fill(pt_g, rl_d, w_d, weight)
+                self.hists[f'h3_gen_matched_eec_{lab}'].Fill(gen_pt_g, rl_g, w_g, weight)
+            for g in gen_unmatched:
+                rl_g, w_g = pair_coords(g, gen_pt_g)
+                response.Miss(gen_pt_g, rl_g, w_g, weight)
+
     def _raw_jet(self, cs_jet, parts):
         """
         Match the constituents of a subtracted jet (or subjet) with the pre-subtracted
@@ -913,6 +954,8 @@ class EmbeddingAnalysis:
 
         with TFile(self.output_file, "RECREATE") as f:
             self.output.save(f)
+            for response in self.responses.values():
+                f.WriteTObject(response)
 
         self.logger.info("Output saved.")
 

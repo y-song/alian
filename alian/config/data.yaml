@@ -37,6 +37,7 @@ analysis:
   pt_min_eec: 1.0
   perpcone_R: 0.4
   z_cut: 0.2
+  do_perpcone: true # perp-cone EEC terms
 
 output:
   bins:
@@ -50,6 +51,11 @@ output:
     phi:          ['lin',   0, 6.28, 100]
     RL:           ['log', 1.0e-4, 1.0, 48]
     assign:       ['custom', [-0.5, 0.5, 1.5, 2.5]]
+    # 3D unfolding (eec_utils.py); must be identical in embed_cs.yaml and data.yaml
+    resp_det_pTg: ['custom', [20, 40, 60, 80, 100, 120, 150]]
+    resp_gen_pTg: ['custom', [5, 10, 20, 40, 60, 80, 100, 120, 150, 200]]
+    resp_RL:      ['log', 1.0e-2, 1.0, 24]
+    resp_w:       ['log', 1.0e-5, 0.31622776601683794, 20] # 1e-5 to 10^-0.5
 
   histograms:
     # --- Event ---
@@ -195,3 +201,22 @@ output:
     data_perp_assign_rg: [2, "data_perp_assign_rg",
       "Perp-cone particle assignment by reclustering (0: A, 1: B, 2: neither);R_{g};category",
       RL, assign]
+
+    # --- 3D subjet EEC raw data for unfolding (eec_utils.py binning) ---
+    # "2D equivalent": the same pairs from the same jets in a 2D histogram, with w as the
+    # fill weight instead of an axis, AA/BB counted in both orders (2x), and finer binning
+
+    # 2D equivalent: data_eec_aa
+    h3_data_eec_aa: [3D, "h3_data_eec_aa",
+      "Data AA pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_ab
+    h3_data_eec_ab: [3D, "h3_data_eec_ab",
+      "Data AB pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_bb
+    h3_data_eec_bb: [3D, "h3_data_eec_bb",
+      "Data BB pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]

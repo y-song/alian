@@ -6,6 +6,7 @@ pp:
     # event cut drops the whole pp event (particle level too), track_sel applies to det tracks only
     event:
       event_sel: sel8Full
+      rct: CBT # not Bad for FT0, ITS, TPC tracking, TPC PID
     track:
       pt_min: 0.150
       track_sel: globalTrack
@@ -19,6 +20,7 @@ oo:
   selections:
     event:
       event_sel: sel8Full
+      rct: CBT # not Bad for FT0, ITS, TPC tracking, TPC PID
       cent_min: 0.
       cent_max: 100.
     track:
@@ -57,6 +59,9 @@ analysis:
   vz_max_diff: 1.0
   vz_buffer_max: 10000 # max OO events waiting for a pp event in their window (all vz); when full, the oldest is dropped
   z_cut: 0.2
+  do_perpcone: true # perp-cone EEC terms
+  do_prong_matching: true # combined_matched_prong_match
+  fill_response: true # 3D subjet EEC response (h3_*, response_roounfold_*), needs track_mcid / truth_mcid in the pp tree
 
 output:
   bins:
@@ -72,6 +77,11 @@ output:
     ghost_dR:   ['lin',   0, 0.2, 80]
     assign:     ['custom', [-0.5, 0.5, 1.5, 2.5]]
     prong_match: ['custom', [-0.5, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5]]
+    # 3D unfolding (eec_utils.py); must be identical in embed_cs.yaml and data.yaml
+    resp_det_pTg: ['custom', [20, 40, 60, 80, 100, 120, 150]]
+    resp_gen_pTg: ['custom', [5, 10, 20, 40, 60, 80, 100, 120, 150, 200]]
+    resp_RL:      ['log', 1.0e-2, 1.0, 24]
+    resp_w:       ['log', 1.0e-5, 0.31622776601683794, 20] # 1e-5 to 10^-0.5
 
   histograms:
     # --- Existing jet, background and matching histograms ---
@@ -182,6 +192,10 @@ output:
 
     sub_pTg_matched: [1, "sub_pTg_matched",
       "Subtracted groomed matched combined jet pT;#it{p}_{T,g}^{sub} (GeV);jet count",
+      jet_pT]
+
+    sub_pTg_matched_to_ungroomed_only: [1, "sub_pTg_matched_to_ungroomed_only",
+      "Subtracted groomed combined jet pT, matched, SD on the combined jet only;#it{p}_{T,g}^{sub} (GeV);jet count",
       jet_pT]
 
     # --- pp EEC and groomed radius ---
@@ -508,3 +522,60 @@ output:
       "Prong matching category (see embed_cs.py docstring);#it{p}_{T,g}^{pp} (GeV);#it{p}_{T,g}^{sub} (GeV);category",
       jet_pT, jet_pT, prong_match]
 
+    # --- 3D subjet EEC response (analysis.fill_response, see embed_cs.py docstring) ---
+    # "2D equivalent": the same pairs from the same jets in a 2D histogram, with w as the
+    # fill weight instead of an axis, AA/BB counted in both orders (2x), and finer binning
+
+    # 2D equivalent: combined_matched_eec_aa
+    h3_reco_all_eec_aa: [3D, "h3_reco_all_eec_aa",
+      "Det AA pairs, all, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_reco_matched_eec_aa: [3D, "h3_reco_matched_eec_aa",
+      "Det AA pairs with a gen partner;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_gen_matched_eec_aa: [3D, "h3_gen_matched_eec_aa",
+      "Gen AA pairs with a det partner;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: pp_gen_all_eec_aa
+    h3_gen_all_eec_aa: [3D, "h3_gen_all_eec_aa",
+      "Gen AA pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_ab
+    h3_reco_all_eec_ab: [3D, "h3_reco_all_eec_ab",
+      "Det AB pairs, all, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_reco_matched_eec_ab: [3D, "h3_reco_matched_eec_ab",
+      "Det AB pairs with a gen partner;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_gen_matched_eec_ab: [3D, "h3_gen_matched_eec_ab",
+      "Gen AB pairs with a det partner;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: pp_gen_all_eec_ab
+    h3_gen_all_eec_ab: [3D, "h3_gen_all_eec_ab",
+      "Gen AB pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_bb
+    h3_reco_all_eec_bb: [3D, "h3_reco_all_eec_bb",
+      "Det BB pairs, all, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_reco_matched_eec_bb: [3D, "h3_reco_matched_eec_bb",
+      "Det BB pairs with a gen partner;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_gen_matched_eec_bb: [3D, "h3_gen_matched_eec_bb",
+      "Gen BB pairs with a det partner;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: pp_gen_all_eec_bb
+    h3_gen_all_eec_bb: [3D, "h3_gen_all_eec_bb",
+      "Gen BB pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
