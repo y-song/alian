@@ -111,6 +111,7 @@
 2031461: 11/20/26. embed_cs.py: added full-pT perp A/B assignment (Vassu's method)    
 2036234: 11/29/26. embed_cs.py: changed pp anchored to OO MC from trees produced by Vassu to trees produced by Tucker. Now applying sel8Full to the pp events  
 2036369: 11/29/26. embed_cs.py: added pp_gen truth histograms. Ungroomed _matched histograms (pT, R_L axes) now need jet matching only, no SD, so they aren't comparable with 2036234 and earlier. Groomed ones also need SD on the pp gen jet  
+2067180: 12/10/26. Prep for 3D unfolding  
 
 # OO JE derived data
 1940255: track QA, 0-100%, jet finder and analysis pT > 10 GeV  
@@ -122,6 +123,7 @@
 2057389: 11/30/26. data.py. Only subjobs 45, 54, 56, 57, 58, 59, 60, 114, 116, 120, 121 finished  
 2060672: zcut = 0.2. Rerun failed subjobs in 2057389.  
 2060549: zcut = 0.1  
+2067213: zcut = 0.2. Prep for 3D unfolding.  
 
 # OO MB data
 1943944: 0-100%, jet finder and analysis pT > 10 GeV  

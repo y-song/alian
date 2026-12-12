@@ -177,23 +177,22 @@ class SubjetEECMixin:
     # 3D EECs for the unfolding, binned (pT,g, R_L, w)
     #
     # Conventions (following unfolding/process/make_rms_etc.py, except where noted):
-    #   - labels aa, ab, bb: pairs within the leading subjet, across, within the subleading.
     #   - each unordered pair is counted ONCE: combinations for aa and bb, A x B for ab.
-    #     (The 2D *_eec_aa / _bb histograms use both orders, so they are 2x the projection;
-    #     *_eec_ab uses one orientation, the same as here.)
-    #   - w = pT_i pT_j / pT,g^2 with the pT of the tracks given (raw tracks for CS jets)
-    #     and pT,g passed by the caller (subtracted pT,g for CS jets).
+    #     (Differs from make_rms_etc.py, where aa, ab and bb are all 2x of mine.
+    #     The 2D *_eec_aa / _bb histograms use both orders (no self-pairs), so they are 2x the
+    #     projection; *_eec_ab uses one orientation, the same as here.)
+    #   - w = pT_i pT_j / ew_denom^2 with the pT of the tracks given (raw tracks for CS jets);
+    #     ew_denom and jet_pt_bin are passed by the caller, as in do_subjet_eec (both are
+    #     pT,g for now: subtracted pT,g for CS jets).
     #   - pairs are matched det-gen by the unordered pair of MC labels, per label: a det aa
     #     pair whose gen partner is in ab is unmatched at both levels.
     # -----------------------------------------------------------------------
 
-    def do_subjet_eec_3d(self, subjet_a, subjet_b, name, *, pt_g, event_weight=1.0):
-        """Fill h3_{name}_eec_{aa,ab,bb} (pT,g, R_L, w) with the subjet pairs; return the pairs
-        (subjet_pairs), e.g. for matching."""
-        pairs = self.subjet_pairs(subjet_a, subjet_b)
-        for lab, lab_pairs in pairs.items():
-            self.fill_pairs_3d(self.hists[f'h3_{name}_eec_{lab}'], lab_pairs, pt_g, event_weight)
-        return pairs
+    def do_subjet_eec_3d(self, subjet_a, subjet_b, name, *, ew_denom, jet_pt_bin, event_weight=1.0):
+        """Fill h3_{name}_eec_{aa,ab,bb} (jet_pt_bin, R_L, w) with the subjet pairs (subjet_pairs),
+        w normalized by ew_denom (both usually pT,g)."""
+        for lab, lab_pairs in self.subjet_pairs(subjet_a, subjet_b).items():
+            self.fill_pairs_3d(self.hists[f'h3_{name}_eec_{lab}'], lab_pairs, ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
 
     def subjet_pairs(self, subjet_a, subjet_b):
         """Return {label: list of (p1, p2)}, label in ("aa", "ab", "bb"), for the tracks of the
@@ -207,16 +206,16 @@ class SubjetEECMixin:
         }
 
     @staticmethod
-    def pair_coords(pair, pt_g):
-        """(R_L, w) of a pair, w = pT_1 pT_2 / pT,g^2."""
+    def pair_coords(pair, ew_denom):
+        """(R_L, w) of a pair, w = pT_1 pT_2 / ew_denom^2."""
         p1, p2 = pair
-        return delta_R(p1, p2), p1.pt() * p2.pt() / (pt_g * pt_g)
+        return delta_R(p1, p2), p1.pt() * p2.pt() / (ew_denom * ew_denom)
 
-    def fill_pairs_3d(self, h3, pairs, pt_g, weight=1.0):
-        """Fill h3(pT,g, R_L, w) once per pair."""
+    def fill_pairs_3d(self, h3, pairs, *, ew_denom, jet_pt_bin, event_weight=1.0):
+        """Fill h3(jet_pt_bin, R_L, w) once per pair."""
         for pair in pairs:
-            rl, w = self.pair_coords(pair, pt_g)
-            h3.Fill(pt_g, rl, w, weight)
+            rl, w = self.pair_coords(pair, ew_denom)
+            h3.Fill(jet_pt_bin, rl, w, event_weight)
 
     @staticmethod
     def match_pairs(det_pairs, gen_pairs, det_label, gen_label):
@@ -241,9 +240,7 @@ class SubjetEECMixin:
         # here gen_pairs is specified by the key given in embed_cs.py, so it looks like:
         # [(a0, a1), (a0, a2), (a1, a2)]
 
-        # gen pairs not yet matched, one per key: labels are assumed unique within an event,
-        # so two gen pairs never share a key (checked below, instead of silently overwriting)
-        gen_by_key = {}
+        gen_by_key = {} # gen pairs not yet matched, one per key
         for g in gen_pairs:
             # g <- (a0, a1)
             key = frozenset((gen_label(g[0]), gen_label(g[1])))

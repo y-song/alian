@@ -1,48 +1,31 @@
 #!/usr/bin/env python3
 """
-Embeds pp det-level jet tracks in an OO MB event (paired by vz, see _vz_matched_pairs)
-and removes the background with constituent subtraction (CS). CS gives the jet pT,
-selection, SD subjets and pp matching; the EECs use the raw tracks of the CS jet
-(_raw_jet), normalized by the subtracted pT (pT,g).
+Embeds pp det-level jet tracks in an OO MB event (paired by vz) and removes the background
+with constituent subtraction (CS). CS gives the jet pT, selection, SD subjets and matching;
+the EECs use the raw tracks of the CS jet (_raw_jet), normalized by the CS pT,g.
 
 Histograms ("sub_" = CS jet, "pp_" = pp det, "pp_gen_" = pp gen, "combined_" = embedded):
-  sub_*, residual_*             CS jet pT, pT,g, area, multiplicity; vs and minus pp / gen
-  pp_*, pp_gen_*                pp det / gen jet pT, EECs and Rg; pp_gen_all_* before matching
-  *_eec, *_sdjet_eec, *_eec_{aa,bb,ab}, *_rg   EEC of the jet, SD jet, subjet pairs; Rg
-  combined_matched_*_{jetperp,perpperp,perp1perp2}   perp-cone terms
-  combined_matched_*_{sigsig,sigbkg,bkgbkg}          embedded EEC split by pair truth origin
+  sub_*, residual_*             CS jet kinematics; vs and minus pp / gen
+  pp_*, pp_gen_*                pp det / gen jets; pp_gen_all_* before matching
+  *_eec, *_sdjet_eec, *_eec_{aa,bb,ab}, *_rg   jet, SD jet and subjet-pair EECs; Rg
+  combined_matched_*_{jetperp,perpperp,perp1perp2}   perp-cone terms (analysis.do_perpcone)
+  combined_matched_*_{sigsig,sigbkg,bkgbkg}          EEC split by pair truth origin
   combined_matched_perp_assign[_rg]                  perp particle A/B/neither assignment
-  combined_matched_prong_match  pp vs CS subjet prong matching (PRONG_CATEGORY)
-  delta_vz                      vz_OO - vz_pp of each pair
-"_matched": jet matched to a pp det jet matched to a gen jet; groomed ones also need SD
-to pass at all three levels, except sub_pTg_matched_to_ungroomed_only: jets matched as
-ungroomed jets, with SD passing on the combined jet only (pT,g >= pt_min_combined_jet).
-1 - sub_pTg_matched / sub_pTg_matched_to_ungroomed_only is the fraction of those where SD
-fails on the pp det or gen jet.
-signal_xy ~ eec_xy - (jetperp - perp1perp2) - perpperp.
-The perp-cone terms (+ perp_assign) and prong_match are filled only if analysis.do_perpcone
-/ analysis.do_prong_matching are true (default true); otherwise they stay empty.
+  combined_matched_prong_match  pp vs CS prong matching (analysis.do_prong_matching)
+  delta_vz                      vz_OO - vz_pp
+"_matched": CS jet matched to a pp det jet matched to a gen jet; groomed ones also need SD
+at all three levels. sub_pTg_matched_to_ungroomed_only needs SD on the CS jet only.
 
-3D subjet EEC response (analysis.fill_response, default false), xy in (aa, ab, bb), axes
-(pT,g, R_L, w), pairs and w as in analysis/base/eec_utils.py (each unordered pair once).
-The 3D unfolding code in unfolding/3Dunfolding/ still reads the old groomed_{AA,AB,BB}_* names.
-  response_roounfold_eec_xy   RooUnfoldResponse: det = CS jet (CS pT,g, raw tracks),
-                              truth = pp gen jet; det-gen pairs matched by MC label
-                              (track_mcid / truth_mcid); unmatched gen pairs are Miss()
+3D response (analysis.fill_response), xy in (aa, ab, bb), axes (pT,g, R_L, w), each
+unordered pair once (eec_utils.py). unfolding/3Dunfolding/ still reads groomed_{AA,AB,BB}_*.
+  response_roounfold_eec_xy   det = CS jet, truth = pp gen jet; pairs matched by MC label;
+                              unmatched gen pairs in matched jets are Miss()
   h3_reco_all_eec_xy          all det pairs of groomed matched jets, incl. OO tracks
-                              (2D equivalent: combined_matched_eec_xy)
-  h3_reco_matched_eec_xy      det pairs with a gen partner (= response measured)
+  h3_reco_matched_eec_xy      det pairs with a gen partner
   h3_gen_matched_eec_xy       gen pairs with a det partner
-  h3_gen_all_eec_xy           all gen pairs of all gen jets passing SD (pp_gen_all_pTg)
-                              (2D equivalent: pp_gen_all_eec_xy)
-A 2D equivalent has the same pairs from the same jets, with w as the fill weight instead of
-an axis, aa/bb counted in both orders (2x), and finer binning (jet_pT x RL vs resp_*).
-Pair purity = reco_matched / reco_all removes the pairs with an OO track or unmatched labels.
-Jets with SD passing on the combined jet but failing on the pp det or gen jet are in neither
-the response nor reco_all, as in the 1D response (sub_pTg_pp_gen_pTg_matched); their rate is
-1 - sub_pTg_matched / sub_pTg_matched_to_ungroomed_only. Unlike
-make_rms_etc.py, reco_all has no pairs from unmatched combined jets (no jet-level purity),
-and the response misses come from matched jets only (jet efficiency corrected separately).
+  h3_gen_all_eec_xy           all gen pairs of gen jets passing SD
+Pair purity = reco_matched / reco_all. Jet-level losses are not in the response: correct
+them with the jet efficiency. Unlike make_rms_etc.py, reco_all has no unmatched jets.
 
 Example usage (-n caps the number of event pairs):
 python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -i2 /rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees/7/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
@@ -146,11 +129,6 @@ class EmbeddingAnalysis(SubjetEECMixin):
         self.vz_max_diff = getattr(self, 'vz_max_diff', None) or 0
         self.vz_buffer_max = getattr(self, 'vz_buffer_max', 10000)
         self.vz_counts = Counter()
-        
-        # optional parts (analysis block): perp-cone terms, prong matching, 3D response
-        self.do_perpcone = getattr(self, 'do_perpcone', True)
-        self.do_prong_matching = getattr(self, 'do_prong_matching', True)
-        self.fill_response = getattr(self, 'fill_response', False)
 
         # --- signal source (file 1) ---
         pp_cfg = self.cfg.get('pp', {})
@@ -204,11 +182,10 @@ class EmbeddingAnalysis(SubjetEECMixin):
         self.output = Output.load(self.cfg)
         self.hists = self.output.hists
 
-        # --- 3D subjet EEC responses, binned like the booked h3_{reco,gen}_matched_eec_* ---
-        # (not booked in the config: written by save())
+        # --- 3D subjet EEC responses ---
         self.responses = {}
         if self.fill_response:
-            for lab in ("aa", "ab", "bb"): # the keys of SubjetEECMixin.subjet_pairs
+            for lab in ("aa", "ab", "bb"):
                 name = f'response_roounfold_eec_{lab}'
                 self.responses[lab] = RooUnfoldResponse(
                     self.hists[f'h3_reco_matched_eec_{lab}'], self.hists[f'h3_gen_matched_eec_{lab}'], name, name)
@@ -354,7 +331,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
             self.hists['pp_gen_all_pTg'].Fill(gj_pt, weight)
             self.do_subjet_eec(j, subjet_a, subjet_b, "pp_gen_all", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
             if self.fill_response:
-                self.do_subjet_eec_3d(subjet_a, subjet_b, "gen_all", pt_g=gj_pt, event_weight=weight)
+                self.do_subjet_eec_3d(subjet_a, subjet_b, "gen_all", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
 
         # --- match pp det jets to pp gen jets ---
         pp_jet_matched_indices = self.match_pp_gen_to_pp_det(pp_gen_jets, pp_jets)
@@ -668,8 +645,10 @@ class EmbeddingAnalysis(SubjetEECMixin):
         def gen_label(p):
             return int(truth_mcid[p.user_index()])
 
-        det_pairs = self.do_subjet_eec_3d(subjet_a, subjet_b, "reco_all", pt_g=pt_g, event_weight=weight) # fills h3_reco_all_eec_*
+        det_pairs = self.subjet_pairs(subjet_a, subjet_b)
         gen_pairs = self.subjet_pairs(gen_subjet_a, gen_subjet_b)
+        for lab, lab_pairs in det_pairs.items():
+            self.fill_pairs_3d(self.hists[f'h3_reco_all_eec_{lab}'], lab_pairs, ew_denom=pt_g, jet_pt_bin=pt_g, event_weight=weight)
         # a dictionary of lists of tuples of fj.PseudoJet. looks like this:
         # {
         #     "aa": [(a0, a1), (a0, a2), (a1, a2)],
@@ -677,7 +656,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
         #     "bb": [(b0, b1)]
         # }
 
-        for lab in det_pairs: # same keys as gen_pairs
+        for lab in det_pairs:
             matched, _, gen_unmatched = self.match_pairs(det_pairs[lab], gen_pairs[lab], det_label, gen_label)
             # det_label is a function, passed in for callback in match_pairs
             # matched is ((track 1, track 2), (truth 1, truth 2))
