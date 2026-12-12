@@ -526,9 +526,14 @@ output:
     # "2D equivalent": the same pairs from the same jets in a 2D histogram, with w as the
     # fill weight instead of an axis, AA/BB counted in both orders (2x), and finer binning
 
-    # 2D equivalent: combined_matched_eec_aa
+    # 2D equivalent: combined_matched_eec_aa_sigsig
     h3_reco_all_eec_aa: [3D, "h3_reco_all_eec_aa",
-      "Det AA pairs, all, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      "Det AA pp-pp pairs, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_aa_sigbkg + combined_matched_eec_aa_bkgbkg
+    h3_reco_oo_eec_aa: [3D, "h3_reco_oo_eec_aa",
+      "Det AA pairs with an OO track, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
       resp_det_pTg, resp_RL, resp_w]
 
     h3_reco_matched_eec_aa: [3D, "h3_reco_matched_eec_aa",
@@ -544,9 +549,14 @@ output:
       "Gen AA pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
       resp_gen_pTg, resp_RL, resp_w]
 
-    # 2D equivalent: combined_matched_eec_ab
+    # 2D equivalent: combined_matched_eec_ab_sigsig
     h3_reco_all_eec_ab: [3D, "h3_reco_all_eec_ab",
-      "Det AB pairs, all, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      "Det AB pp-pp pairs, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_ab_sigbkg + combined_matched_eec_ab_bkgbkg
+    h3_reco_oo_eec_ab: [3D, "h3_reco_oo_eec_ab",
+      "Det AB pairs with an OO track, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
       resp_det_pTg, resp_RL, resp_w]
 
     h3_reco_matched_eec_ab: [3D, "h3_reco_matched_eec_ab",
@@ -562,9 +572,14 @@ output:
       "Gen AB pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
       resp_gen_pTg, resp_RL, resp_w]
 
-    # 2D equivalent: combined_matched_eec_bb
+    # 2D equivalent: combined_matched_eec_bb_sigsig
     h3_reco_all_eec_bb: [3D, "h3_reco_all_eec_bb",
-      "Det BB pairs, all, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      "Det BB pp-pp pairs, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_bb_sigbkg + combined_matched_eec_bb_bkgbkg
+    h3_reco_oo_eec_bb: [3D, "h3_reco_oo_eec_bb",
+      "Det BB pairs with an OO track, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
       resp_det_pTg, resp_RL, resp_w]
 
     h3_reco_matched_eec_bb: [3D, "h3_reco_matched_eec_bb",

@@ -20,12 +20,15 @@ at all three levels. sub_pTg_matched_to_ungroomed_only needs SD on the CS jet on
 unordered pair once (eec_utils.py). unfolding/3Dunfolding/ still reads groomed_{AA,AB,BB}_*.
   response_roounfold_eec_xy   det = CS jet, truth = pp gen jet; pairs matched by MC label;
                               unmatched gen pairs in matched jets are Miss()
-  h3_reco_all_eec_xy          all det pairs of groomed matched jets, incl. OO tracks
-  h3_reco_matched_eec_xy      det pairs with a gen partner
+  h3_reco_all_eec_xy          det pp-pp pairs (both user_index >= 0) of groomed matched jets
+  h3_reco_oo_eec_xy           det pairs with at least one OO track, same jets (OO background)
+  h3_reco_matched_eec_xy      det pairs with a gen partner (subset of reco_all)
   h3_gen_matched_eec_xy       gen pairs with a det partner
   h3_gen_all_eec_xy           all gen pairs of gen jets passing SD
-Pair purity = reco_matched / reco_all. Jet-level losses are not in the response: correct
-them with the jet efficiency. Unlike make_rms_etc.py, reco_all has no unmatched jets.
+Pair purity = reco_matched / reco_all is detector-only; the OO pairs must be removed from the data
+separately (from reco_oo). reco_matched / (reco_all + reco_oo) is the old purity, OO included.
+Jet-level losses are not in the response: correct them with the jet efficiency. Unlike
+make_rms_etc.py, reco_all has no unmatched jets.
 
 Example usage (-n caps the number of event pairs):
 python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -i2 /rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees/7/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
@@ -631,7 +634,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
         gen_subjet_a, gen_subjet_b, gen_pt_g: the same for the matched pp gen jet.
         Pairs are matched by MC label: track_mcid of a pp track (user_index >= 0) and
         truth_mcid of a gen particle; OO tracks have no label, so pairs with an OO track
-        are only in h3_reco_all_eec_*.
+        never match. They are filled in h3_reco_oo_eec_*, not in h3_reco_all_eec_*.
         """
         track_mcid = pp_ev.data['track_mcid']
         truth_mcid = pp_ev.data['truth_mcid']
@@ -648,7 +651,12 @@ class EmbeddingAnalysis(SubjetEECMixin):
         det_pairs = self.subjet_pairs(subjet_a, subjet_b)
         gen_pairs = self.subjet_pairs(gen_subjet_a, gen_subjet_b)
         for lab, lab_pairs in det_pairs.items():
-            self.fill_pairs_3d(self.hists[f'h3_reco_all_eec_{lab}'], lab_pairs, ew_denom=pt_g, jet_pt_bin=pt_g, event_weight=weight)
+            # pp-pp pairs -> reco_all (pair purity denominator); pairs with an OO track -> reco_oo (background)
+            pp_pairs, oo_pairs = [], []
+            for pair in lab_pairs:
+                (pp_pairs if pair[0].user_index() >= 0 and pair[1].user_index() >= 0 else oo_pairs).append(pair)
+            self.fill_pairs_3d(self.hists[f'h3_reco_all_eec_{lab}'], pp_pairs, ew_denom=pt_g, jet_pt_bin=pt_g, event_weight=weight)
+            self.fill_pairs_3d(self.hists[f'h3_reco_oo_eec_{lab}'], oo_pairs, ew_denom=pt_g, jet_pt_bin=pt_g, event_weight=weight)
         # a dictionary of lists of tuples of fj.PseudoJet. looks like this:
         # {
         #     "aa": [(a0, a1), (a0, a2), (a1, a2)],
