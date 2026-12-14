@@ -172,21 +172,20 @@ void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max
     TFile *f_out = new TFile(outfile.c_str(), "RECREATE");
 
     // Get jet pT histogram and compute njets once — shared normalization for all EEC variants
-    TH2 *h_JetPt_SubPt = (TH2 *)f->Get("jet_pT_sub_pT_post_selection");
-    TH2 *h_JetPt_SubPt_cut = (TH2 *)h_JetPt_SubPt->Clone(Form("%s_cut", h_JetPt_SubPt->GetName()));
-    h_JetPt_SubPt_cut->GetYaxis()->SetRangeUser(pt_lo, pt_hi);
-    TH1D *h_JetPt = h_JetPt_SubPt_cut->ProjectionX(Form("%s_proj", h_JetPt_SubPt_cut->GetName()));
+    TH1 *h_JetPt_SubPt = (TH1 *)f->Get("sub_pTg");
+    TH1 *h_JetPt = (TH1 *)h_JetPt_SubPt->Clone(Form("%s_cut", h_JetPt_SubPt->GetName()));
+    h_JetPt->GetXaxis()->SetRangeUser(pt_lo, pt_hi);
     std::cout << "Number of jets from pT " << pt_lo + 1 << "-" << pt_hi << ": ";
     double njets = h_JetPt->Integral((int)h_JetPt->FindBin(pt_lo), (int)h_JetPt->FindBin(pt_hi));
     std::cout << njets << std::endl;
 
     TH1D *h_jet_eec = LoadAndProcess(f, "eec",pt_lo, pt_hi, njets);
-    TH1D *h_sdjet_eec = LoadAndProcess(f, "sdjet_eec",pt_lo, pt_hi, njets);
-    TH1D *h_aa  = LoadAndProcess(f, "eec_aa", pt_lo, pt_hi, njets);
-    TH1D *h_bb  = LoadAndProcess(f, "eec_bb", pt_lo, pt_hi, njets);
-    TH1D *h_ab  = LoadAndProcess(f, "eec_ab", pt_lo, pt_hi, njets, 2.0);
-    TH1D *h_rg  = LoadAndProcess(f, "rg", pt_lo, pt_hi, njets);
-    TH1D *h_zg  = LoadAndProcess(f, "zg", pt_lo, pt_hi, njets);
+    TH1D *h_sdjet_eec = LoadAndProcess(f, "data_sdjet_eec",pt_lo, pt_hi, njets);
+    TH1D *h_aa  = LoadAndProcess(f, "data_eec_aa", pt_lo, pt_hi, njets);
+    TH1D *h_bb  = LoadAndProcess(f, "data_eec_bb", pt_lo, pt_hi, njets);
+    TH1D *h_ab  = LoadAndProcess(f, "data_eec_ab", pt_lo, pt_hi, njets, 2.0);
+    // TH1D *h_rg  = LoadAndProcess(f, "rg", pt_lo, pt_hi, njets);
+    // TH1D *h_zg  = LoadAndProcess(f, "zg", pt_lo, pt_hi, njets);
 
     TH1D *h_sdjet_groomed_eec;
     if (h_aa && h_bb && h_ab) {
@@ -267,8 +266,8 @@ void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max
     h_aa->Write();
     h_bb->Write();
     h_ab->Write();
-    h_rg->Write(); 
-    h_zg->Write(); 
+    // h_rg->Write(); 
+    // h_zg->Write(); 
 
     f_out->Close();
     f->Close();

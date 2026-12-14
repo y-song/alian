@@ -1,0 +1,317 @@
+#include <iostream>
+#include <cmath>
+#include <vector>
+#include <TFile.h>
+#include <TH1.h>
+#include <TH2.h>
+#include <TH3.h>
+#include <TSystem.h>
+#include <TString.h>
+#include <TMatrixD.h>
+#include <TVectorD.h>
+#include <RooUnfoldBayes.h>
+#include <RooUnfoldResponse.h>
+// location: /home/youqi/yasp/software/bundle/hepbase/roounfold/default/include/RooUnfoldBayes.h
+
+// Number of det pT,g bins (x axis) below det_min. det_min must be a bin edge; returns -1 if not.
+static int n_det_bins_below(const TAxis* ax, double det_min)
+{
+    for (int ix = 1; ix <= ax->GetNbins() + 1; ++ix)
+    {
+        if (std::fabs(ax->GetBinLowEdge(ix) - det_min) < 1e-6)
+        {
+            return ix - 1;
+        }
+    }
+    return -1;
+}
+
+// Set all (R_L, w) bins of the first n_cut x (pT,g) bins of h3 to zero, under/overflow in R_L and w included.
+static void zero_det_bins(TH3* h3, int n_cut)
+{
+    for (int ix = 1; ix <= n_cut; ++ix)
+    {
+        for (int iy = 0; iy <= h3->GetNbinsY() + 1; ++iy)
+        {
+            for (int iz = 0; iz <= h3->GetNbinsZ() + 1; ++iz)
+            {
+                h3->SetBinContent(ix, iy, iz, 0.0);
+                h3->SetBinError(ix, iy, iz, 0.0);
+            }
+        }
+    }
+}
+
+// Copy of a 3D response without the det pT,g bins below det_min. Their matched pairs are
+// removed from the matrix and the measured distribution but kept in the truth distribution,
+// so RooUnfold counts them as misses (the 3-argument constructor keeps the truth histogram
+// as given, RooUnfoldResponse.cxx Setup). Flattened measured index (0-based):
+// ix + nx*(iy + ny*iz), x fastest (RooUnfoldResponse::FindBin), so det bin = index % nx.
+static RooUnfoldResponse* truncate_det_pt(RooUnfoldResponse* response, int n_cut, const char* name)
+{
+    TH3* h3_meas = (TH3*) response->Hmeasured()->Clone(TString::Format("%s_measured", name));
+    TH1* h3_truth = (TH1*) response->Htruth()->Clone(TString::Format("%s_truth", name));
+    TH2* h2_resp = (TH2*) response->Hresponse()->Clone(TString::Format("%s_matrix", name));
+
+    const int nx = h3_meas->GetNbinsX();
+    const double matched_before = h2_resp->Integral(1, h2_resp->GetNbinsX(), 1, h2_resp->GetNbinsY());
+    for (int im = 0; im < h2_resp->GetNbinsX(); ++im)
+    {
+        if (im % nx >= n_cut)
+        {
+            continue;
+        }
+        for (int it = 0; it <= h2_resp->GetNbinsY() + 1; ++it)
+        {
+            h2_resp->SetBinContent(im + 1, it, 0.0);
+            h2_resp->SetBinError(im + 1, it, 0.0);
+        }
+    }
+    zero_det_bins(h3_meas, n_cut);
+    const double matched_after = h2_resp->Integral(1, h2_resp->GetNbinsX(), 1, h2_resp->GetNbinsY());
+
+    std::cout << name << ": matched pairs kept in the matrix " << matched_after << " / " << matched_before
+              << " (" << (matched_before > 0 ? matched_after / matched_before : 0.0) << "), truth total "
+              << h3_truth->Integral() << " unchanged" << std::endl;
+
+    return new RooUnfoldResponse(h3_meas, h3_truth, h2_resp, name, name);
+}
+
+// det_min: lower det pT,g edge (a bin edge); matched pairs below it become misses. Match unfold1D.C.
+// purity_with_oo: true = matched / (all + oo), removes OO pairs; false = matched / all.
+// Bayesian unfolding, iterations 1..n_iter in one pass. Same steps as RooUnfoldBayes::unfold()
+// (RooUnfoldBayes.cxx, default build, no fakes bin, no smoothing): iteration k uses iteration k-1
+// as prior, so the result after k steps here equals RooUnfoldBayes(response, h_meas, k).
+// Errors: sqrt(diag(D V D^T)) as in Hunfold(kCovariance), with D = d(result)/d(measured) carried
+// through all iterations and V = diag(data errors^2). Returns one histogram per iteration.
+static std::vector<TH1*> bayes_all_iterations(RooUnfoldResponse* response, const TH1* h_meas, int n_iter)
+{
+    // measured vector and errors in RooUnfold's bin ordering
+    RooUnfoldBayes flatten(response, h_meas, 1);
+    const TVectorD nEstj = flatten.Vmeasured();
+    TVectorD varEj = flatten.Emeasured();
+    varEj.Sqr();
+
+    const TMatrixD& Nji = response->Mresponse(false); // (measured, truth), matched counts
+    const TVectorD& nCi = response->Vtruth();          // truth incl. misses
+    const int ne = Nji.GetNrows();
+    const int nc = Nji.GetNcols();
+
+    // P(E_j | C_i) and the same divided by the efficiency of C_i
+    TMatrixD PEjCi(ne, nc);
+    TMatrixD PEjCiEff(ne, nc);
+    TVectorD efficiencyCi(nc);
+    for (int i = 0; i < nc; ++i)
+    {
+        if (nCi[i] <= 0.0)
+        {
+            continue;
+        }
+        double eff = 0.0;
+        for (int j = 0; j < ne; ++j)
+        {
+            PEjCi(j, i) = Nji(j, i) / nCi[i];
+            eff += PEjCi(j, i);
+        }
+        efficiencyCi[i] = eff;
+        const double effinv = eff > 0.0 ? 1.0 / eff : 0.0;
+        for (int j = 0; j < ne; ++j)
+        {
+            PEjCiEff(j, i) = PEjCi(j, i) * effinv;
+        }
+    }
+
+    // prior of iteration 1: truth of the response
+    TVectorD P0C = nCi;
+    double N0C = nCi.Sum();
+    if (N0C != 0.0)
+    {
+        P0C *= 1.0 / N0C;
+    }
+
+    TVectorD UjInv(ne);
+    TVectorD nbarCi(nc);
+    TMatrixD Mij(nc, ne);
+    TMatrixD dnCidnEj(nc, ne);
+    double nbartrue = 0.0;
+    std::vector<TH1*> results;
+
+    for (int k = 1; k <= n_iter; ++k)
+    {
+        // prior = previous result
+        if (k > 1)
+        {
+            P0C = nbarCi;
+            P0C *= 1.0 / nbartrue;
+            N0C = nbartrue;
+        }
+
+        for (int j = 0; j < ne; ++j)
+        {
+            double Uj = 0.0;
+            for (int i = 0; i < nc; ++i)
+            {
+                Uj += PEjCi(j, i) * P0C[i];
+            }
+            UjInv[j] = Uj > 0.0 ? 1.0 / Uj : 0.0;
+        }
+
+        // unfolding matrix and new estimate
+        nbartrue = 0.0;
+        for (int i = 0; i < nc; ++i)
+        {
+            double nbarC = 0.0;
+            for (int j = 0; j < ne; ++j)
+            {
+                Mij(i, j) = UjInv[j] * PEjCiEff(j, i) * P0C[i];
+                nbarC += Mij(i, j) * nEstj[j];
+            }
+            nbarCi[i] = nbarC;
+            nbartrue += nbarC;
+        }
+
+        // error propagation matrix, copied from RooUnfoldBayes::unfold() (not OLDMULT branch):
+        // the prior of this iteration depends on the data through the previous iterations
+        if (k == 1)
+        {
+            dnCidnEj = Mij;
+        }
+        else
+        {
+            TVectorD en(nc);
+            TVectorD nr(nc);
+            for (int i = 0; i < nc; ++i)
+            {
+                if (P0C[i] <= 0.0)
+                {
+                    continue;
+                }
+                const double ni = 1.0 / (N0C * P0C[i]);
+                en[i] = -ni * efficiencyCi[i];
+                nr[i] = ni * nbarCi[i];
+            }
+            TMatrixD M1 = dnCidnEj;
+            M1.NormByColumn(nr, "M");
+            TMatrixD M2(TMatrixD::kTransposed, Mij);
+            M2.NormByColumn(nEstj, "M");
+            M2.NormByRow(en, "M");
+            TMatrixD M3(M2, TMatrixD::kMult, dnCidnEj);
+            dnCidnEj.Mult(Mij, M3);
+            dnCidnEj += Mij;
+            dnCidnEj += M1;
+        }
+
+        // errors: only the diagonal of D V D^T is needed
+        TVectorD errCi(nc);
+        for (int i = 0; i < nc; ++i)
+        {
+            double var = 0.0;
+            for (int j = 0; j < ne; ++j)
+            {
+                var += dnCidnEj(i, j) * dnCidnEj(i, j) * varEj[j];
+            }
+            errCi[i] = std::sqrt(var);
+        }
+
+        results.push_back(RooUnfolding::createHist<TH1>(nbarCi, errCi, "", "", response->Htruth(), response->UseOverflowStatus()));
+        std::cout << "iteration " << k << " done" << std::endl;
+    }
+    return results;
+}
+
+void unfold_test_onepass(int iter = 3, double det_min = 40, bool purity_with_oo = true)
+{
+    TH1::SetDefaultSumw2(true);
+
+    // errors: kCovariance equivalent, see bayes_all_iterations
+
+    // --- response matrix ---
+    // TFile* f = new TFile("/rstorage/youqi/2067180/AnalysisResultsFinal.root"); // purity with oo in the denominator
+    TFile* f = new TFile("/rstorage/youqi/2067336/AnalysisResultsFinal.root"); // purity without oo in the denominator
+
+    // --- data ---
+    TFile* f_data = new TFile("/rstorage/youqi/2067213/AnalysisResultsFinal.root");
+
+    // --- output ---
+    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold3D_test_onepass_det%g_%s.root", det_min, purity_with_oo ? "withOO" : "detOnly"), "RECREATE");
+
+    std::vector<std::string> objects = {"aa", "ab", "bb"};
+
+    for (const auto& obj : objects)
+    {
+
+        const char* o = obj.c_str();
+        std::cout << "=== processing " << obj << " ===" << std::endl;
+        fout->cd();
+
+        TH3D* h3_data = (TH3D*) f_data->Get(TString::Format("h3_data_eec_%s", o));
+        if (!h3_data)
+        {
+            std::cerr << "Error: h3_data_eec_" << o << " not found in " << f_data->GetName() << std::endl;
+            return;
+        }
+        h3_data = (TH3D*) h3_data->Clone(TString::Format("h3_data_eec_corrected_%s", o));
+
+        // det pT,g truncation: data below det_min are not unfolded
+        const int n_cut = n_det_bins_below(h3_data->GetXaxis(), det_min);
+        if (n_cut < 0)
+        {
+            std::cerr << "Error: det_min = " << det_min << " is not a det pT,g bin edge of h3_data_eec_" << o << std::endl;
+            return;
+        }
+        zero_det_bins(h3_data, n_cut);
+
+        // pair purity correction
+        TH3D* purity = nullptr;
+        TH3D* h3_reco_matched = (TH3D*) f->Get(TString::Format("h3_reco_matched_eec_%s", o));
+        TH3D* h3_reco_all = (TH3D*) f->Get(TString::Format("h3_reco_all_eec_%s", o));
+        if (!h3_reco_matched || !h3_reco_all)
+        {
+            std::cerr << "Error: h3_reco_matched_eec_" << o << " or h3_reco_all_eec_" << o << " not found in " << f->GetName() << std::endl;
+            return;
+        }
+        // denominator: all det pairs incl. OO (old definition) or pp-pp pairs only (detector-only)
+        TH3D* h3_purity_den = (TH3D*) h3_reco_all->Clone(TString::Format("purity_den_%s", o));
+        TH3D* h3_reco_oo = (TH3D*) f->Get(TString::Format("h3_reco_oo_eec_%s", o));
+        if (purity_with_oo && h3_reco_oo)
+        {
+            h3_purity_den->Add(h3_reco_oo);
+        }
+        else if (!purity_with_oo && !h3_reco_oo)
+        {
+            std::cerr << "Error: purity_with_oo = false needs h3_reco_oo_eec_" << o << " (jobs before the reco_oo split have OO pairs in reco_all)" << std::endl;
+            return;
+        }
+        purity = (TH3D*) h3_reco_matched->Clone(TString::Format("purity_%s", o));
+        purity->Divide(h3_reco_matched, h3_purity_den, 1, 1, "B"); // (reco_matched / denominator)
+        h3_data->Multiply(purity);
+
+        // unfolding
+        RooUnfoldResponse* response_full = (RooUnfoldResponse*) f->Get(TString::Format("response_roounfold_eec_%s", o));
+        if (!response_full)
+        {
+            std::cerr << "Error: response_roounfold_eec_" << o << " not found in " << f->GetName() << std::endl;
+            return;
+        }
+        if (n_det_bins_below(response_full->Hmeasured()->GetXaxis(), det_min) != n_cut)
+        {
+            std::cerr << "Error: det pT,g binning of response_roounfold_eec_" << o << " differs from h3_data_eec_" << o << std::endl;
+            return;
+        }
+        RooUnfoldResponse* response = truncate_det_pt(response_full, n_cut, TString::Format("response_eec_%s_det%g", o, det_min));
+        // all iterations in one pass
+        std::vector<TH1*> hunf = bayes_all_iterations(response, h3_data, iter);
+        for (int i = 1; i <= iter; ++i)
+        {
+            fout->cd();
+            hunf[i - 1]->SetName(TString::Format("Bayesian_Unfolded_%s_iter%d", o, i));
+            hunf[i - 1]->Write();
+        }
+
+        purity->Write();
+        h3_data->Write();
+    }
+
+    fout->Close();
+
+}
