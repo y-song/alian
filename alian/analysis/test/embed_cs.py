@@ -140,6 +140,9 @@ class EmbeddingAnalysis(SubjetEECMixin):
             n_events=-1,
         )
         self.pp_selector = AnalysisSelector.load(pp_cfg)
+        # single pp events dropped by hand (_is_vetoed), each identified by run_number, ptHat and vtx_z
+        self.veto_events = pp_cfg.get('veto_events') or []
+        self.n_vetoed = 0
         self.pp_particle_selector = TrackSelector(pt_min=self.pp_selector.track.pt_min)
 
         # --- background source (file 2) ---
@@ -220,15 +223,32 @@ class EmbeddingAnalysis(SubjetEECMixin):
             self.logger.info("No vertex matching.")
             pairs = zip(pp_events, oo_events)
         for pp_ev, oo_ev in pairs:
+            # vetoed after pairing, so the other pairs in the file are unchanged
+            if self._is_vetoed(pp_ev):
+                continue
             self.hists['delta_vz'].Fill(oo_ev.data['vtx_z'] - pp_ev.data['vtx_z'])
             self.analyze_event_pair(pp_ev, oo_ev)
             n_pairs += 1
             if self.nev > 0 and n_pairs >= self.nev:
                 break
         self.logger.info(f"Processed {n_pairs} event pairs.")
+        self.logger.info(f"Vetoed pp events (pp.veto_events): {self.n_vetoed}")
+        if hasattr(self, '_dbg_max'):
+            self.logger.info(f"DEBUG largest bkgbkg ab contribution: {self._dbg_max[1]}")
         if self.vz_max_diff > 0:
             self.logger.info(f"Vertex matching counts: {self.vz_counts}")
         self.note_time("Events analyzed")
+
+    def _is_vetoed(self, pp_ev):
+        """True if pp_ev matches an entry of pp.veto_events (same run_number, ptHat and vtx_z)."""
+        for v in self.veto_events:
+            if (int(pp_ev.data['run_number']) == int(v['run_number'])
+                    and math.isclose(float(pp_ev.data['ptHat']), float(v['ptHat']), rel_tol=1e-6)
+                    and math.isclose(float(pp_ev.data['vtx_z']), float(v['vtx_z']), rel_tol=1e-6, abs_tol=1e-6)):
+                self.n_vetoed += 1
+                self.logger.info(f"Vetoed pp event: {v}")
+                return True
+        return False
 
     def _vz_matched_pairs(self, pp_events, oo_events):
         """
@@ -471,7 +491,22 @@ class EmbeddingAnalysis(SubjetEECMixin):
             subjet_a_raw = self._raw_jet(subjet_a, combined)
             subjet_b_raw = self._raw_jet(subjet_b, combined)
             self.do_subjet_eec(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight, rg=delta_R(subjet_a, subjet_b))
+            # TEMPORARY DEBUG (remove after finding the 2036234 task-26 outlier): contribution of
+            # this jet to combined_matched_eec_ab_bkgbkg at R_L = 0.075 for 40 < pT,g < 60
+            h_dbg = self.hists['combined_matched_eec_ab_bkgbkg']
+            b_dbg = h_dbg.FindBin(gj.pt(), 0.075)
+            before_dbg = h_dbg.GetBinContent(b_dbg)
             self.do_subjet_eec_truth(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
+            delta_dbg = h_dbg.GetBinContent(b_dbg) - before_dbg
+            if 40 < gj.pt() < 60 and delta_dbg > 0:
+                info_dbg = (f"bkgbkg ab delta={delta_dbg:.6g} run_number={pp_ev.data['run_number']} "
+                            f"ptHat={pp_ev.data['ptHat']!r} weight={weight!r} vtx_z={pp_ev.data['vtx_z']!r} "
+                            f"vtx_z_oo={oo_ev.data['vtx_z']!r} pp_det_pT={pp_j.pt():.2f} pp_gen_pT={pp_gen_j.pt():.2f} "
+                            f"CS_pT={j.pt():.2f} CS_pTg={gj.pt():.2f}")
+                if delta_dbg > 0.01:
+                    self.logger.info(f"DEBUG outlier candidate: {info_dbg}")
+                if delta_dbg > getattr(self, '_dbg_max', (0, ''))[0]:
+                    self._dbg_max = (delta_dbg, info_dbg)
             if self.fill_response:
                 self._fill_response(subjet_a_raw, subjet_b_raw, gj.pt(), pp_gen_subjet_a, pp_gen_subjet_b, pp_gen_gj_pt, pp_ev, weight)
             if self.do_perpcone:
