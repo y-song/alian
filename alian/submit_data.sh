@@ -20,7 +20,7 @@ if [ "$SLURM_ARRAY_TASK_ID" -eq 0 ]; then
     cp submit_data.sh "$OUTPUT_DIR"
     cp "$CONFIG" "$OUTPUT_DIR"
     cp "$ANALYSIS_CODE" "$OUTPUT_DIR"
-    cp analysis/base/eec_utils.py "$OUTPUT_DIR" # shared SD/EEC code (SubjetEECMixin)
+    cp analysis/base/eec_utils.py "$OUTPUT_DIR"
 fi
 
 TEMP_DIR=/scratch/u/youqi/$SLURM_ARRAY_JOB_ID/$SLURM_ARRAY_TASK_ID
@@ -33,7 +33,7 @@ FILE=$(sed -n "${FILE_ID}p" "$FILE_LIST")
 # Reuse an input copy left on this node's scratch by an earlier job that used
 # the same FILE_LIST (same task ID -> same file). Only a copy with the same size
 # as the original counts, so a partial copy is ignored.
-REUSE_JOB_IDS="2057389 2060437 2060549"
+REUSE_JOB_IDS="2067213 2060672 2057389 2060437 2060549"
 FILE_SIZE=$(stat -c %s "$FILE")
 INPUT=""
 for OLD_JOB_ID in $REUSE_JOB_IDS; do

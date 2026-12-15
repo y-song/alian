@@ -2,7 +2,8 @@
 """
 Embeds pp det-level jet tracks in an OO MB event (paired by vz) and removes the background
 with constituent subtraction (CS). CS gives the jet pT, selection, SD subjets and matching;
-the EECs use the raw tracks of the CS jet (_raw_jet), normalized by the CS pT,g.
+the EECs use the raw tracks of the CS jet (_raw_jet), normalized by the CS pT,g. Tracks
+fully removed by CS are not in the EECs.
 
 Histograms ("sub_" = CS jet, "pp_" = pp det, "pp_gen_" = pp gen, "combined_" = embedded):
   sub_*, residual_*             CS jet kinematics; vs and minus pp / gen
@@ -57,17 +58,13 @@ from alian.analysis.base import (
 )
 from alian.analysis.base.bkg_estimator import BkgEstimator
 from alian.analysis.base.csubtractor import CEventSubtractor
-from alian.analysis.base.eec_utils import SubjetEECMixin
+from alian.analysis.base.eec_utils import SubjetEECMixin, CS_ZERO_PT
 from alian.analysis.base.output import Output
 from alian.analysis.base.selector import TrackSelector
 from alian.analysis.base.event import Event, get_selected_tracks, get_selected_particles
 from alian.analysis.base.utils import read_yaml, is_slurm
 from alian.io.data_io import DataInput
 
-# particles fully removed by CS are kept with pT = 1e-50 (constituent_subtractor
-# remove_zero_pt_particles: false); constituents below this pT (these and explicit ghosts,
-# pT ~ 1e-100) are not counted as real (real_trk_selector)
-CS_ZERO_PT = 1e-40
 # vertex matching (_vz_matched_pairs): waiting OO events are stored in vz slices of this width (cm)
 VZ_SLICE_WIDTH = 0.1
 # prong matching (_fill_prong_matching): status of a pp subjet, i.e. which CS subjet holds

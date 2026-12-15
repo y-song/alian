@@ -2,7 +2,8 @@
 """
 Jet EECs in OO data with constituent subtraction (CS), defined as in embed_cs.py
 without matching. CS gives the jet pT, selection and SD subjets; the EECs use the raw
-tracks of the CS jet (_raw_jet), normalized by the subtracted pT (pT,g).
+tracks of the CS jet (_raw_jet), normalized by the subtracted pT (pT,g). Tracks fully
+removed by CS are not in the EECs.
 
 Histograms ("presub_" = unsubtracted jet, "sub_" = CS jet):
   cent_*, sigma_rho, track_pT   event and track QA

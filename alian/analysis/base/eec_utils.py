@@ -21,6 +21,10 @@ ASSIGN_A, ASSIGN_B, ASSIGN_NONE = 0, 1, 2
 # user_index = offset - its index
 RECLUSTER_SCALE = 1e-50
 PERP_INDEX_OFFSET = -10_000_000
+# particles fully removed by CS are kept with pT = 1e-50 (constituent_subtractor
+# remove_zero_pt_particles: false); constituents below this pT (these and explicit ghosts,
+# pT ~ 1e-100) are not counted as real
+CS_ZERO_PT = 1e-40
 
 
 class SubjetEECMixin:
@@ -165,12 +169,13 @@ class SubjetEECMixin:
     def _raw_jet(cs_jet, parts):
         """
         Match the constituents of a subtracted jet (or subjet) with the pre-subtracted
-        particles through user_index. This includes particles fully removed by CS, which
-        are kept with pT = 1e-50 (remove_zero_pt_particles: false).
+        particles through user_index. Particles fully removed by CS (kept with pT = 1e-50,
+        remove_zero_pt_particles: false) are dropped: only constituents with subtracted
+        pT > CS_ZERO_PT get their raw particle.
 
         Returns a PseudoJet joined from the raw particles of cs_jet.
         """
-        indices = {c.user_index() for c in cs_jet.constituents() if not c.is_pure_ghost()} # {}: set
+        indices = {c.user_index() for c in cs_jet.constituents() if not c.is_pure_ghost() and c.pt() > CS_ZERO_PT} # {}: set
         return fj.join(std.vector[fj.PseudoJet]([p for p in parts if p.user_index() in indices]))
 
     # -----------------------------------------------------------------------
