@@ -10,6 +10,7 @@
 #include <RooUnfoldBayes.h>
 #include <RooUnfoldResponse.h>
 // location: /home/youqi/yasp/software/bundle/hepbase/roounfold/default/include/RooUnfoldBayes.h
+// example usage: root -l 'unfold1D.C("2067369","2067402")' // drop tracks completely removed by CS
 
 // Warn about target edges that are not edges of the source axis: the source bin
 // straddling such an edge goes entirely to the target bin containing its centre.
@@ -48,17 +49,17 @@ static TH1D* rebin_1d(const TH1* src, const std::vector<double>& edges, const ch
     return h;
 }
 
-void unfold1D(int iter = 5)
+void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5)
 {
     TH1::SetDefaultSumw2(true); // covers both 1D and 3D histogram since TH2 inherits from TH1
-    const std::vector<double> det_edges = {20, 40, 60, 80, 100, 120, 150};
+    const std::vector<double> det_edges = {30, 40, 60, 80, 100, 120, 150};
     const std::vector<double> gen_edges = {5, 10, 20, 40, 60, 80, 100, 120, 150, 200}; // gen pT,g >= pt_min_pp_jet = 5 GeV in embed_cs.py, so the source bin [4, 6) only holds 5-6 GeV entries and the "gen edge 5" warning below is harmless.
 
     // Error treatment for unfolding
     RooUnfold::ErrorTreatment errorTreatment = RooUnfold::kCovariance;
     
     // --- response matrix ---
-    TFile* f = new TFile("/rstorage/youqi/2036369/AnalysisResultsFinal.root");
+    TFile* f = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", rm_file_name.c_str()));
     TH2* h2_gen_det_src = (TH2*) f->Get("sub_pTg_pp_gen_pTg_matched");
     if (!h2_gen_det_src)
     {
@@ -99,7 +100,7 @@ void unfold1D(int iter = 5)
     RooUnfoldResponse* response1D = new RooUnfoldResponse(h1_det, h1_gen, h2_resp, "response1D_pTg", "1D pTg response");
 
     // --- data ---
-    TFile* f_data = new TFile("/rstorage/youqi/2057389/AnalysisResultsFinal.root");
+    TFile* f_data = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", data_file_name.c_str()));
     TH1* h1_data_src = (TH1*) f_data->Get("sub_pTg");
     if (!h1_data_src)
     {
@@ -121,7 +122,7 @@ void unfold1D(int iter = 5)
     TH1D* efficiency = (TH1D*) h1_gen->Clone("efficiency");
     efficiency->Divide(h1_gen, h1_gen_all, 1, 1, "B");
 
-    TFile* fout = new TFile("/home/youqi/alian/alian/output/unfold1D_det20_no_eff_corr.root", "RECREATE");
+    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold1D_det30_no_eff_corr_%s_%s.root", rm_file_name.c_str(), data_file_name.c_str()), "RECREATE");
 
     for (int i = 1; i <= iter; ++i)
     {
