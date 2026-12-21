@@ -3,7 +3,8 @@
 Embeds pp det-level jet tracks in an OO MB event (paired by vz) and removes the background
 with constituent subtraction (CS). CS gives the jet pT, selection, SD subjets and matching;
 the EECs use the raw tracks of the CS jet (_raw_jet), normalized by the CS pT,g. Tracks
-fully removed by CS are not in the EECs.
+fully removed by CS are not in the EECs. pp events listed in pp.veto_events (single
+outliers) are dropped after vz pairing.
 
 Histograms ("sub_" = CS jet, "pp_" = pp det, "pp_gen_" = pp gen, "combined_" = embedded):
   sub_*, residual_*             CS jet kinematics; vs and minus pp / gen
@@ -233,8 +234,6 @@ class EmbeddingAnalysis(SubjetEECMixin):
                 break
         self.logger.info(f"Processed {n_pairs} event pairs.")
         self.logger.info(f"Vetoed pp events (pp.veto_events): {self.n_vetoed}")
-        if hasattr(self, '_dbg_max'):
-            self.logger.info(f"DEBUG largest bkgbkg ab contribution: {self._dbg_max[1]}")
         if self.vz_max_diff > 0:
             self.logger.info(f"Vertex matching counts: {self.vz_counts}")
         self.note_time("Events analyzed")
@@ -491,22 +490,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
             subjet_a_raw = self._raw_jet(subjet_a, combined)
             subjet_b_raw = self._raw_jet(subjet_b, combined)
             self.do_subjet_eec(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight, rg=delta_R(subjet_a, subjet_b))
-            # TEMPORARY DEBUG (remove after finding the 2036234 task-26 outlier): contribution of
-            # this jet to combined_matched_eec_ab_bkgbkg at R_L = 0.075 for 40 < pT,g < 60
-            h_dbg = self.hists['combined_matched_eec_ab_bkgbkg']
-            b_dbg = h_dbg.FindBin(gj.pt(), 0.075)
-            before_dbg = h_dbg.GetBinContent(b_dbg)
             self.do_subjet_eec_truth(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
-            delta_dbg = h_dbg.GetBinContent(b_dbg) - before_dbg
-            if 40 < gj.pt() < 60 and delta_dbg > 0:
-                info_dbg = (f"bkgbkg ab delta={delta_dbg:.6g} run_number={pp_ev.data['run_number']} "
-                            f"ptHat={pp_ev.data['ptHat']!r} weight={weight!r} vtx_z={pp_ev.data['vtx_z']!r} "
-                            f"vtx_z_oo={oo_ev.data['vtx_z']!r} pp_det_pT={pp_j.pt():.2f} pp_gen_pT={pp_gen_j.pt():.2f} "
-                            f"CS_pT={j.pt():.2f} CS_pTg={gj.pt():.2f}")
-                if delta_dbg > 0.01:
-                    self.logger.info(f"DEBUG outlier candidate: {info_dbg}")
-                if delta_dbg > getattr(self, '_dbg_max', (0, ''))[0]:
-                    self._dbg_max = (delta_dbg, info_dbg)
             if self.fill_response:
                 self._fill_response(subjet_a_raw, subjet_b_raw, gj.pt(), pp_gen_subjet_a, pp_gen_subjet_b, pp_gen_gj_pt, pp_ev, weight)
             if self.do_perpcone:
