@@ -3,7 +3,6 @@
 pp:
   pTHat_min: 5.0
   # single pp events dropped by hand (after vz pairing), matched on run_number, ptHat and vtx_z.
-  # Example entry: {run_number: 123456, ptHat: 7.123456, vtx_z: -1.234567, note: "why"}
   veto_events:
     - {run_number: 564387, ptHat: 8.613167, vtx_z: -2.4616394, note: "combined27.root (task 26 of 2036234): pp det jet 11.9 GeV in a 55.8 GeV CS jet; one OO bkg-bkg pair gave a single-entry spike in eec_ab at R_L ~ 0.075, 40-60 GeV"}
   selections:

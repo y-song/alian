@@ -3,8 +3,7 @@
 Embeds pp det-level jet tracks in an OO MB event (paired by vz) and removes the background
 with constituent subtraction (CS). CS gives the jet pT, selection, SD subjets and matching;
 the EECs use the raw tracks of the CS jet (_raw_jet), normalized by the CS pT,g. Tracks
-fully removed by CS are not in the EECs. pp events listed in pp.veto_events (single
-outliers) are dropped after vz pairing.
+fully removed by CS are not in the EECs.
 
 Histograms ("sub_" = CS jet, "pp_" = pp det, "pp_gen_" = pp gen, "combined_" = embedded):
   sub_*, residual_*             CS jet kinematics; vs and minus pp / gen
@@ -24,8 +23,8 @@ unordered pair once (eec_utils.py). unfolding/3Dunfolding/ still reads groomed_{
                               unmatched gen pairs in matched jets are Miss()
   h3_reco_all_eec_xy          det pp-pp pairs (both user_index >= 0) of groomed matched jets
   h3_reco_oo_eec_xy           det pairs with at least one OO track, same jets (OO background)
-  h3_reco_matched_eec_xy      det pairs with a gen partner (subset of reco_all)
-  h3_gen_matched_eec_xy       gen pairs with a det partner
+  h3_reco_matched_eec_xy      det pairs with a gen partner inside the truth binning (subset of reco_all)
+  h3_gen_matched_eec_xy       gen pairs (inside the truth binning) with a det partner
   h3_gen_all_eec_xy           all gen pairs of gen jets passing SD
 Pair purity = reco_matched / reco_all is detector-only; the OO pairs must be removed from the data
 separately (from reco_oo). reco_matched / (reco_all + reco_oo) is the old purity, OO included.
@@ -193,6 +192,9 @@ class EmbeddingAnalysis(SubjetEECMixin):
                 name = f'response_roounfold_eec_{lab}'
                 self.responses[lab] = RooUnfoldResponse(
                     self.hists[f'h3_reco_matched_eec_{lab}'], self.hists[f'h3_gen_matched_eec_{lab}'], name, name)
+            # truth binning (pT,g, R_L, w) of the response: [min, max) per axis, as TAxis::FindBin
+            h3_gen = self.hists['h3_gen_matched_eec_aa']
+            self.gen_range = [(ax.GetXmin(), ax.GetXmax()) for ax in (h3_gen.GetXaxis(), h3_gen.GetYaxis(), h3_gen.GetZaxis())]
         self.logger.info(f"Optional parts: do_perpcone={self.do_perpcone}, do_prong_matching={self.do_prong_matching}, "
                          f"fill_response={self.fill_response}")
         self.logger.info("Embedding analysis initialized.")
@@ -689,6 +691,9 @@ class EmbeddingAnalysis(SubjetEECMixin):
             for d, g in matched:
                 rl_d, w_d = self.pair_coords(d, pt_g)
                 rl_g, w_g = self.pair_coords(g, gen_pt_g)
+                # make sure that gen outside the truth binning isn't filled in response
+                if not all(lo <= v < hi for (lo, hi), v in zip(self.gen_range, (gen_pt_g, rl_g, w_g))):
+                    continue
                 response.Fill(pt_g, rl_d, w_d, gen_pt_g, rl_g, w_g, weight)
                 self.hists[f'h3_reco_matched_eec_{lab}'].Fill(pt_g, rl_d, w_d, weight)
                 self.hists[f'h3_gen_matched_eec_{lab}'].Fill(gen_pt_g, rl_g, w_g, weight)

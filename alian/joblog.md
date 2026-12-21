@@ -114,6 +114,7 @@
 2067180: 12/10/26. Prep for 3D unfolding  
 2067336: 12/12/26. New definition for pair purity (not including pairs containing OO tracks in the denominator)  
 2067369: 12/14/26. drop tracks fully removed by CS; EECs and 3D response no longer include them.  
+2067995: 12/20/26. embed_cs.py: matched pairs with gen outside the 3D truth binning no longer fill the response or h3_*_matched. see tucker's slides on match filtering.  
 
 # OO JE derived data
 1940255: track QA, 0-100%, jet finder and analysis pT > 10 GeV  
