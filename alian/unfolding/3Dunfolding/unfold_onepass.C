@@ -12,6 +12,8 @@
 #include <RooUnfoldBayes.h>
 #include <RooUnfoldResponse.h>
 // location: /home/youqi/yasp/software/bundle/hepbase/roounfold/default/include/RooUnfoldBayes.h
+// example usage (no truncation): root -l 'unfolding/3Dunfolding/unfold_onepass.C("2067369","2067402",3,true)'
+// with det pT,g > 40 truncation: root -l 'unfolding/3Dunfolding/unfold_onepass.C("2067369","2067402",3,true,40,true)'
 
 // Number of det pT,g bins (x axis) below det_min. det_min must be a bin edge; returns -1 if not.
 static int n_det_bins_below(const TAxis* ax, double det_min)
@@ -42,15 +44,18 @@ static void zero_det_bins(TH3* h3, int n_cut)
     }
 }
 
-// Copy of a 3D response without the det pT,g bins below det_min. Their matched pairs are
+// det pT,g truncation of the data and the response together. Zeroes the first n_cut det pT,g bins
+// of h3_data in place and returns a copy of the response without them. Their matched pairs are
 // removed from the matrix and the measured distribution but kept in the truth distribution,
 // so RooUnfold counts them as misses (the 3-argument constructor keeps the truth histogram
 // as given, RooUnfoldResponse.cxx Setup). Flattened measured index (0-based):
 // ix + nx*(iy + ny*iz), x fastest (RooUnfoldResponse::FindBin), so det bin = index % nx.
-static RooUnfoldResponse* truncate_det_pt(RooUnfoldResponse* response, int n_cut, const char* name)
+static RooUnfoldResponse* truncate_det_pt(RooUnfoldResponse* response, TH3* h3_data, int n_cut, const char* name)
 {
+    zero_det_bins(h3_data, n_cut);
+
     TH3* h3_meas = (TH3*) response->Hmeasured()->Clone(TString::Format("%s_measured", name));
-    TH1* h3_truth = (TH1*) response->Htruth()->Clone(TString::Format("%s_truth", name));
+    TH3* h3_truth = (TH3*) response->Htruth()->Clone(TString::Format("%s_truth", name));
     TH2* h2_resp = (TH2*) response->Hresponse()->Clone(TString::Format("%s_matrix", name));
 
     const int nx = h3_meas->GetNbinsX();
@@ -77,8 +82,6 @@ static RooUnfoldResponse* truncate_det_pt(RooUnfoldResponse* response, int n_cut
     return new RooUnfoldResponse(h3_meas, h3_truth, h2_resp, name, name);
 }
 
-// det_min: lower det pT,g edge (a bin edge); matched pairs below it become misses. Match unfold1D.C.
-// purity_with_oo: true = matched / (all + oo), removes OO pairs; false = matched / all.
 // Bayesian unfolding, iterations 1..n_iter in one pass. Same steps as RooUnfoldBayes::unfold()
 // (RooUnfoldBayes.cxx, default build, no fakes bin, no smoothing): iteration k uses iteration k-1
 // as prior, so the result after k steps here equals RooUnfoldBayes(response, h_meas, k).
@@ -219,21 +222,25 @@ static std::vector<TH1*> bayes_all_iterations(RooUnfoldResponse* response, const
     return results;
 }
 
-void unfold_test_onepass(int iter = 3, double det_min = 40, bool purity_with_oo = true)
+// purity_with_oo: true = matched / (all + oo), removes OO pairs; false = matched / all.
+// det_min: lower det pT,g edge (a bin edge); matched pairs below it become misses. Match unfold1D.C.
+// truncate: true = drop the det pT,g bins below det_min from both the data and the response (their
+// matched pairs become misses); false = no det pT,g truncation, det_min is ignored.
+void unfold_onepass(std::string rm_file_name, std::string data_file_name, int iter = 3, bool purity_with_oo = true, double det_min = 20, bool truncate = false)
 {
     TH1::SetDefaultSumw2(true);
 
     // errors: kCovariance equivalent, see bayes_all_iterations
 
     // --- response matrix ---
-    // TFile* f = new TFile("/rstorage/youqi/2067180/AnalysisResultsFinal.root"); // purity with oo in the denominator
-    TFile* f = new TFile("/rstorage/youqi/2067336/AnalysisResultsFinal.root"); // purity without oo in the denominator
+    TFile* f = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", rm_file_name.c_str()));
 
     // --- data ---
-    TFile* f_data = new TFile("/rstorage/youqi/2067213/AnalysisResultsFinal.root");
+    TFile* f_data = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", data_file_name.c_str()));
 
     // --- output ---
-    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold3D_test_onepass_det%g_%s.root", det_min, purity_with_oo ? "withOO" : "detOnly"), "RECREATE");
+    TString trunc_tag = truncate ? TString::Format("det%g", det_min) : TString("noTrunc");
+    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold3D_test_onepass_%s_%s_rm%s.root", trunc_tag.Data(), purity_with_oo ? "withOO" : "detOnly", rm_file_name.c_str()), "RECREATE");
 
     std::vector<std::string> objects = {"aa", "ab", "bb"};
 
@@ -251,15 +258,6 @@ void unfold_test_onepass(int iter = 3, double det_min = 40, bool purity_with_oo 
             return;
         }
         h3_data = (TH3D*) h3_data->Clone(TString::Format("h3_data_eec_corrected_%s", o));
-
-        // det pT,g truncation: data below det_min are not unfolded
-        const int n_cut = n_det_bins_below(h3_data->GetXaxis(), det_min);
-        if (n_cut < 0)
-        {
-            std::cerr << "Error: det_min = " << det_min << " is not a det pT,g bin edge of h3_data_eec_" << o << std::endl;
-            return;
-        }
-        zero_det_bins(h3_data, n_cut);
 
         // pair purity correction
         TH3D* purity = nullptr;
@@ -293,12 +291,23 @@ void unfold_test_onepass(int iter = 3, double det_min = 40, bool purity_with_oo 
             std::cerr << "Error: response_roounfold_eec_" << o << " not found in " << f->GetName() << std::endl;
             return;
         }
-        if (n_det_bins_below(response_full->Hmeasured()->GetXaxis(), det_min) != n_cut)
+        RooUnfoldResponse* response = response_full;
+        if (truncate)
         {
-            std::cerr << "Error: det pT,g binning of response_roounfold_eec_" << o << " differs from h3_data_eec_" << o << std::endl;
-            return;
+            // det pT,g truncation: data and response below det_min are not unfolded
+            const int n_cut = n_det_bins_below(h3_data->GetXaxis(), det_min);
+            if (n_cut < 0)
+            {
+                std::cerr << "Error: det_min = " << det_min << " is not a det pT,g bin edge of h3_data_eec_" << o << std::endl;
+                return;
+            }
+            if (n_det_bins_below(response_full->Hmeasured()->GetXaxis(), det_min) != n_cut)
+            {
+                std::cerr << "Error: det pT,g binning of response_roounfold_eec_" << o << " differs from h3_data_eec_" << o << std::endl;
+                return;
+            }
+            response = truncate_det_pt(response_full, h3_data, n_cut, TString::Format("response_eec_%s_det%g", o, det_min));
         }
-        RooUnfoldResponse* response = truncate_det_pt(response_full, n_cut, TString::Format("response_eec_%s_det%g", o, det_min));
         // all iterations in one pass
         std::vector<TH1*> hunf = bayes_all_iterations(response, h3_data, iter);
         for (int i = 1; i <= iter; ++i)

@@ -12,8 +12,10 @@
 #include <TLine.h>
 #include <TFile.h>
 // Example Usage:
-// root -l 'plot/plot_eec.C("1652402", "100", "120", "(vacuum) pp")'
-// root -l 'plot/plot_eec.C("PbPb_100GeV", "100", "120", "PbPb 0#minus10%")'
+// data output:
+// root -l 'plot/plot_data_eec.C("<jobid>", "40", "60")'
+// embed_cs output (combined_matched_eec_*, normalized by sub_pTg_matched):
+// root -l 'plot/plot_data_eec.C("<jobid>", "40", "60", "embed")'
 
 using namespace std;
 
@@ -109,10 +111,9 @@ TLine *drawHoriLine(double x1, double x2, double y1, int color, int linestyle = 
     return fhoriline;
 }
 
-void addLegendInfo(TLegend *l, TString jetR, TString plot_text)
+void addLegendInfo(TLegend *l, TString jetR)
 {
     l->SetTextSize(0.045);
-    l->AddEntry("NULL", "JEWEL " + plot_text, "h");
     l->AddEntry("NULL", "#sqrt{#it{s}} = 5.02 TeV, #hat{#it{p}}_{T} > 90 GeV", "h");
     l->AddEntry("NULL", "Anti-#it{k}_{T} full jets, #it{R} = " + jetR, "h");
     l->AddEntry("NULL", "#it{p}_{T}^{track} > 1 GeV/#it{c}", "h");
@@ -152,15 +153,30 @@ TH1D *LoadAndProcess(TFile *f, const char *histName, double pt_lo, double pt_hi,
     return hdivw;
 }
 
-void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max, std::string plot_text = "")
+// mode = "data":  data output (sub_pTg, eec, data_sdjet_eec, data_eec_{aa,bb,ab})
+// mode = "embed": embed_cs output (sub_pTg_matched, combined_matched_eec,
+//                 combined_matched_sdjet_eec, combined_matched_eec_{aa,bb,ab})
+void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max, std::string mode = "data")
 {
+    bool embed = (mode == "embed");
+    if (!embed && mode != "data")
+    {
+        std::cerr << "ERROR: mode must be \"data\" or \"embed\", got \"" << mode << "\"" << std::endl;
+        return;
+    }
+    std::string njet_name = embed ? "sub_pTg_matched" : "sub_pTg";
+    std::string eec_name = embed ? "combined_matched_eec" : "eec";
+    std::string sdjet_eec_name = embed ? "combined_matched_sdjet_eec" : "data_sdjet_eec";
+    std::string subjet_prefix = embed ? "combined_matched_eec_" : "data_eec_";
+    std::string mode_tag = embed ? "_embed" : "";
+
     gStyle->SetOptStat(0);
     SetStyle();
 
     std::string infile  = "/rstorage/youqi/" + file_name + "/AnalysisResultsFinal.root";
     std::string jetR    = "04";
     std::string jetR_str = "0.4";
-    std::string outfile = "/home/youqi/alian/alian/output/eec_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + ".root";
+    std::string outfile = "/home/youqi/alian/alian/output/eec_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + mode_tag + ".root";
 
     std::cout << "pt min: " << pt_min << ", pt max: " << pt_max << std::endl;
     std::cout << "R = " << jetR_str << std::endl;
@@ -172,18 +188,23 @@ void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max
     TFile *f_out = new TFile(outfile.c_str(), "RECREATE");
 
     // Get jet pT histogram and compute njets once — shared normalization for all EEC variants
-    TH1 *h_JetPt_SubPt = (TH1 *)f->Get("sub_pTg");
+    TH1 *h_JetPt_SubPt = (TH1 *)f->Get(njet_name.c_str());
+    if (!h_JetPt_SubPt)
+    {
+        std::cerr << "ERROR: histogram \"" << njet_name << "\" not found in " << infile << std::endl;
+        return;
+    }
     TH1 *h_JetPt = (TH1 *)h_JetPt_SubPt->Clone(Form("%s_cut", h_JetPt_SubPt->GetName()));
     h_JetPt->GetXaxis()->SetRangeUser(pt_lo, pt_hi);
     std::cout << "Number of jets from pT " << pt_lo + 1 << "-" << pt_hi << ": ";
     double njets = h_JetPt->Integral((int)h_JetPt->FindBin(pt_lo), (int)h_JetPt->FindBin(pt_hi));
     std::cout << njets << std::endl;
 
-    TH1D *h_jet_eec = LoadAndProcess(f, "eec",pt_lo, pt_hi, njets);
-    TH1D *h_sdjet_eec = LoadAndProcess(f, "data_sdjet_eec",pt_lo, pt_hi, njets);
-    TH1D *h_aa  = LoadAndProcess(f, "data_eec_aa", pt_lo, pt_hi, njets);
-    TH1D *h_bb  = LoadAndProcess(f, "data_eec_bb", pt_lo, pt_hi, njets);
-    TH1D *h_ab  = LoadAndProcess(f, "data_eec_ab", pt_lo, pt_hi, njets, 2.0);
+    TH1D *h_jet_eec = LoadAndProcess(f, eec_name.c_str(), pt_lo, pt_hi, njets);
+    TH1D *h_sdjet_eec = LoadAndProcess(f, sdjet_eec_name.c_str(), pt_lo, pt_hi, njets);
+    TH1D *h_aa = LoadAndProcess(f, (subjet_prefix + "aa").c_str(), pt_lo, pt_hi, njets);
+    TH1D *h_bb = LoadAndProcess(f, (subjet_prefix + "bb").c_str(), pt_lo, pt_hi, njets);
+    TH1D *h_ab = LoadAndProcess(f, (subjet_prefix + "ab").c_str(), pt_lo, pt_hi, njets, 2.0);
     // TH1D *h_rg  = LoadAndProcess(f, "rg", pt_lo, pt_hi, njets);
     // TH1D *h_zg  = LoadAndProcess(f, "zg", pt_lo, pt_hi, njets);
 
@@ -225,7 +246,7 @@ void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max
     // Legend — info block + per-histogram entries
     TLegend *l = new TLegend(0.5, 0.45, 0.9, 0.88);
     std::string ptbin = pt_min + " < #it{p}_{T}^{jet} < " + pt_max + " GeV/#it{c}";
-    addLegendInfo(l, jetR_str, plot_text);
+    addLegendInfo(l, jetR_str);
     l->AddEntry("NULL", ptbin.c_str(), "h");
 
     // Draw: first valid histogram uses "L" to set the frame; rest use "L same"
@@ -251,7 +272,7 @@ void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max
     // l->Draw("same");
 
     // Save canvas
-    std::string fname = "/home/youqi/alian/alian/output/eec_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + ".pdf";
+    std::string fname = "/home/youqi/alian/alian/output/eec_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + mode_tag + ".pdf";
     c->SaveAs(fname.c_str());
     delete c;
     delete l;
