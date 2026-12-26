@@ -82,7 +82,7 @@ static RooUnfoldResponse* truncate_det_pt(RooUnfoldResponse* response, TH3* h3_d
 // det_min: lower det pT,g edge (a bin edge); matched pairs below it become misses. Match unfold1D.C.
 // truncate: true = drop the det pT,g bins below det_min from both the data and the response (their
 // matched pairs become misses); false = no det pT,g truncation, det_min is ignored.
-void unfold(std::string rm_file_name, std::string data_file_name, int iter = 3, bool purity_with_oo = true, double det_min = 20, bool truncate = false)
+void unfold(std::string rm_file_name, std::string data_file_name, int iter = 3, bool trivial_closure = false, double det_min = 20, bool truncate = false)
 {
     TH1::SetDefaultSumw2(true);
 
@@ -93,11 +93,12 @@ void unfold(std::string rm_file_name, std::string data_file_name, int iter = 3, 
     TFile* f = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", rm_file_name.c_str()));
 
     // --- data ---
-    TFile* f_data = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", data_file_name.c_str()));
+    TFile* f_data = trivial_closure ? f : new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", data_file_name.c_str()));
 
     // --- output ---
     TString trunc_tag = truncate ? TString::Format("det%g", det_min) : TString("noTrunc");
-    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold3D_%s_%s_rm%s.root", trunc_tag.Data(), purity_with_oo ? "withOO" : "detOnly", rm_file_name.c_str()), "RECREATE");
+    TString trivial_closure_tag = trivial_closure ? TString("_trivial_closure") : TString("_");
+    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold3D%s_%s_rm%s.root", trivial_closure_tag.Data(), trunc_tag.Data(), rm_file_name.c_str()), "RECREATE");
 
     std::vector<std::string> objects = {"aa", "ab", "bb"};
 
@@ -108,13 +109,13 @@ void unfold(std::string rm_file_name, std::string data_file_name, int iter = 3, 
         std::cout << "=== processing " << obj << " ===" << std::endl;
         fout->cd();
 
-        TH3D* h3_data = (TH3D*) f_data->Get(TString::Format("h3_data_eec_%s", o));
+        TH3D* h3_data = trivial_closure ? (TH3D*) f_data->Get(TString::Format("h3_reco_all_eec_%s", o)) : (TH3D*) f_data->Get(TString::Format("h3_data_eec_%s", o));
         if (!h3_data)
         {
             std::cerr << "Error: h3_data_eec_" << o << " not found in " << f_data->GetName() << std::endl;
             return;
         }
-        h3_data = (TH3D*) h3_data->Clone(TString::Format("h3_data_eec_corrected_%s", o));
+        h3_data = (TH3D*) h3_data->Clone(TString::Format("%s_corrected", h3_data->GetName()));
 
         // pair purity correction
         TH3D* purity = nullptr;
