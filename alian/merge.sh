@@ -1,6 +1,6 @@
 #! /bin/bash
 
-JOB_ID=2067336
+JOB_ID=2067995
 N_TASKS=33   # array 0-32 in submit_embed.sh, array 0-122 in submit_data.sh
 
 FILE_DIR=/rstorage/youqi/$JOB_ID

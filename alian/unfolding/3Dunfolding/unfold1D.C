@@ -52,7 +52,7 @@ static TH1D* rebin_1d(const TH1* src, const std::vector<double>& edges, const ch
 void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5)
 {
     TH1::SetDefaultSumw2(true); // covers both 1D and 3D histogram since TH2 inherits from TH1
-    const std::vector<double> det_edges = {30, 40, 60, 80, 100, 120, 150};
+    const std::vector<double> det_edges = {20, 40, 60, 80, 100, 120, 150};
     const std::vector<double> gen_edges = {5, 10, 20, 40, 60, 80, 100, 120, 150, 200}; // gen pT,g >= pt_min_pp_jet = 5 GeV in embed_cs.py, so the source bin [4, 6) only holds 5-6 GeV entries and the "gen edge 5" warning below is harmless.
 
     // Error treatment for unfolding
@@ -122,7 +122,7 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
     TH1D* efficiency = (TH1D*) h1_gen->Clone("efficiency");
     efficiency->Divide(h1_gen, h1_gen_all, 1, 1, "B");
 
-    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold1D_det30_no_eff_corr_%s_%s.root", rm_file_name.c_str(), data_file_name.c_str()), "RECREATE");
+    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold1D_det20_w_eff_corr_%s_%s.root", rm_file_name.c_str(), data_file_name.c_str()), "RECREATE");
 
     for (int i = 1; i <= iter; ++i)
     {
@@ -134,7 +134,7 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
         TH1* htempUnf1D = (TH1*)hunf1D->Clone(TString::Format("Baysian_Unfolded1Diter%d", i));
 
         // efficiency correction done here
-        // htempUnf1D->Divide(efficiency);   // final, efficiency-corrected
+        htempUnf1D->Divide(efficiency);   // final, efficiency-corrected
 
         // Write histograms to output file
         htempUnf1D->Write();
