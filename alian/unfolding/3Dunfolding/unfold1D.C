@@ -11,6 +11,7 @@
 #include <RooUnfoldResponse.h>
 // location: /home/youqi/yasp/software/bundle/hepbase/roounfold/default/include/RooUnfoldBayes.h
 // example usage: root -l 'unfold1D.C("2067369","2067402")' // drop tracks completely removed by CS
+// trivial closure (same MC for response and pseudo-data): root -l 'unfold1D.C("2067995","2067995",3,true)'
 
 // Warn about target edges that are not edges of the source axis: the source bin
 // straddling such an edge goes entirely to the target bin containing its centre.
@@ -49,11 +50,15 @@ static TH1D* rebin_1d(const TH1* src, const std::vector<double>& edges, const ch
     return h;
 }
 
-void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5)
+// closure_test: true = data_file_name is an embedding job. Its matched combined jets replace the data, and its
+// truth is saved to compare with:
+//   Baysian_Unfolded1Diter<i>_no_eff_corr  vs  h1_pseudodata_matched_truth_pTg  (gen jets matched to a combined jet)
+//   Baysian_Unfolded1Diter<i>              vs  h1_pseudodata_all_truth_pTg  (all gen jets)
+void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5, bool closure_test = false)
 {
     TH1::SetDefaultSumw2(true); // covers both 1D and 3D histogram since TH2 inherits from TH1
     const std::vector<double> det_edges = {20, 40, 60, 80, 100, 120, 150};
-    const std::vector<double> gen_edges = {5, 10, 20, 40, 60, 80, 100, 120, 150, 200}; // gen pT,g >= pt_min_pp_jet = 5 GeV in embed_cs.py, so the source bin [4, 6) only holds 5-6 GeV entries and the "gen edge 5" warning below is harmless.
+    const std::vector<double> gen_edges = {5, 10, 20, 40, 60, 80, 100, 120, 150, 200, 500}; // gen pT,g >= pt_min_pp_jet = 5 GeV in embed_cs.py, so the source bin [4, 6) only holds 5-6 GeV entries and the "gen edge 5" warning below is harmless.
 
     // Error treatment for unfolding
     RooUnfold::ErrorTreatment errorTreatment = RooUnfold::kCovariance;
@@ -101,14 +106,29 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
 
     // --- data ---
     TFile* f_data = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", data_file_name.c_str()));
-    TH1* h1_data_src = (TH1*) f_data->Get("sub_pTg");
+    TString data_name = closure_test ? "sub_pTg_matched" : "sub_pTg";
+    TH1* h1_data_src = (TH1*) f_data->Get(data_name);
     if (!h1_data_src)
     {
-        std::cerr << "sub_pTg not found in " << f_data->GetName() << std::endl;
+        std::cerr << data_name << " not found in " << f_data->GetName() << std::endl;
         return;
     }
     check_edges(h1_data_src->GetXaxis(), det_edges, "data");
-    TH1D* h1_data = rebin_1d(h1_data_src, det_edges, "h1_data_pTg");
+    TH1D* h1_data = rebin_1d(h1_data_src, det_edges, closure_test ? "h1_pseudodata_pTg" : "h1_data_pTg");
+    TH1D* h1_data_matched_truth = nullptr;
+    TH1D* h1_data_all_truth = nullptr;
+    if (closure_test)
+    {
+        TH1* h1_truth_src = (TH1*) f_data->Get("pp_gen_pTg_matched");
+        TH1* h1_truth_all_src = (TH1*) f_data->Get("pp_gen_all_pTg");
+        if (!h1_truth_src || !h1_truth_all_src)
+        {
+            std::cerr << "pp_gen_pTg_matched or pp_gen_all_pTg not found in " << f_data->GetName() << std::endl;
+            return;
+        }
+        h1_data_matched_truth = rebin_1d(h1_truth_src, gen_edges, "h1_pseudodata_matched_truth_pTg");
+        h1_data_all_truth = rebin_1d(h1_truth_all_src, gen_edges, "h1_pseudodata_all_truth_pTg");
+    }
 
     // --- efficiency ---
     TH1* h1_gen_all_src = (TH1*) f->Get("pp_gen_all_pTg");
@@ -122,7 +142,9 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
     TH1D* efficiency = (TH1D*) h1_gen->Clone("efficiency");
     efficiency->Divide(h1_gen, h1_gen_all, 1, 1, "B");
 
-    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold1D_det20_w_eff_corr_%s_%s.root", rm_file_name.c_str(), data_file_name.c_str()), "RECREATE");
+    TString out_name = closure_test ? TString::Format("unfold1D_closure_test_rm%s_pseudo%s.root", rm_file_name.c_str(), data_file_name.c_str())
+                                    : TString::Format("unfold1D_det20_w_eff_corr_%s_%s.root", rm_file_name.c_str(), data_file_name.c_str());
+    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/%s", out_name.Data()), "RECREATE");
 
     for (int i = 1; i <= iter; ++i)
     {
@@ -132,6 +154,11 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
 
         // Clone and name histograms
         TH1* htempUnf1D = (TH1*)hunf1D->Clone(TString::Format("Baysian_Unfolded1Diter%d", i));
+
+        if (closure_test)
+        {
+            htempUnf1D->Write(TString::Format("Baysian_Unfolded1Diter%d_no_eff_corr", i));
+        }
 
         // efficiency correction done here
         htempUnf1D->Divide(efficiency);   // final, efficiency-corrected
@@ -149,6 +176,11 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
     h1_gen->Write();
     h1_gen_all->Write();
     efficiency->Write();
+    if (closure_test)
+    {
+        h1_data_matched_truth->Write();
+        h1_data_all_truth->Write();
+    }
 
     fout->Close();
 }
