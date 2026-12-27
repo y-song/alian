@@ -3,8 +3,7 @@
 pp:
   pTHat_min: 5.0
   # single pp events dropped by hand (after vz pairing), matched on run_number, ptHat and vtx_z.
-  veto_events:
-    - {run_number: 564387, ptHat: 8.613167, vtx_z: -2.4616394, note: "combined27.root (task 26 of 2036234): pp det jet 11.9 GeV in a 55.8 GeV CS jet; one OO bkg-bkg pair gave a single-entry spike in eec_ab at R_L ~ 0.075, 40-60 GeV"}
+  veto_events: []
   selections:
     # event cut drops the whole pp event (particle level too), track_sel applies to det tracks only
     event:
@@ -25,7 +24,7 @@ oo:
       event_sel: sel8Full
       rct: CBT # not Bad for FT0, ITS, TPC tracking, TPC PID
       cent_min: 0.
-      cent_max: 100.
+      cent_max: 10.
     track:
       pt_min: 0.150
       track_sel: globalTrack
@@ -61,6 +60,7 @@ analysis:
   # vertex matching: each pp event is paired with an OO event with |vz_OO - vz_pp| <= vz_max_diff (cm);
   vz_max_diff: 1.0
   vz_buffer_max: 10000 # max OO events waiting for a pp event in their window (all vz); when full, the oldest is dropped
+  oo_reuse: 5 # max times each OO event is used, each time with a different pp event; if > 1, histogram errors are too small
   z_cut: 0.2
   do_perpcone: true # perp-cone EEC terms
   do_prong_matching: true # combined_matched_prong_match
@@ -74,6 +74,7 @@ output:
     rho:        ['lin',   0, 100, 100]
     area:       ['lin',   0, 1.0,  50]
     centrality: ['lin',   0, 100, 100]
+    cent_0_10:  ['lin',   0,  10,  10]
     dvz:        ['lin',  -5,   5, 100]
     dR:         ['lin',   0, 1.0, 100]
     RL:         ['log', 1.0e-4, 1.0, 48]
@@ -144,6 +145,10 @@ output:
     sub_area_sub_pT_matched: [2, "sub_area_sub_pT_matched",
       "Subtracted jet area vs subtracted #it{p}_{T} (matched);#it{p}_{T}^{sub} (GeV);#it{A}^{sub}",
       jet_pT, area]
+
+    sub_pT_rho_cent_matched: [3, "sub_pT_rho_cent_matched",
+      "Jet-median #rho vs subtracted jet #it{p}_{T} and centrality (matched);#it{p}_{T}^{sub} (GeV);#rho (GeV);centrality (%)",
+      jet_pT, rho, cent_0_10]
 
     sub_area_a_sub_pTg_matched: [2, "sub_area_a_sub_pTg_matched",
       "Area of CS subjet A vs subtracted #it{p}_{T,g} (matched);#it{p}_{T,g}^{sub} (GeV);#it{A}_{A}",

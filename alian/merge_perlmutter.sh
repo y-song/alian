@@ -1,8 +1,8 @@
 #! /bin/bash
 # For Perlmutter (NERSC). The Hiccup version is merge.sh.
 
-JOB_ID=63983249
-N_TASKS=33   # number of files in the FILE_LIST of submit_data_perlmutter.sh
+JOB_ID=63991517
+N_TASKS=123   # number of files in the FILE_LIST of submit_data_perlmutter.sh
 
 
 JOB_DIR=/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/$JOB_ID

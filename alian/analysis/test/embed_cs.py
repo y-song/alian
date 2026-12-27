@@ -7,6 +7,8 @@ fully removed by CS are not in the EECs.
 
 Histograms ("sub_" = CS jet, "pp_" = pp det, "pp_gen_" = pp gen, "combined_" = embedded):
   sub_*, residual_*             CS jet kinematics; vs and minus pp / gen
+  sub_pT_rho_cent_matched       (CS jet pT, event rho, OO centrality), one weighted entry per matched jet
+                                (no SD); compare with sub_pT_rho_cent in data.py. cent_rho is per event, unweighted
   pp_*, pp_gen_*                pp det / gen jets; pp_gen_all_* before matching
   *_eec, *_sdjet_eec, *_eec_{aa,bb,ab}, *_rg   jet, SD jet and subjet-pair EECs; Rg
   combined_matched_*_{jetperp,perpperp,perp1perp2}   perp-cone terms (analysis.do_perpcone)
@@ -31,11 +33,16 @@ separately (from reco_oo). reco_matched / (reco_all + reco_oo) is the old purity
 Jet-level losses are not in the response: correct them with the jet efficiency. Unlike
 make_rms_etc.py, reco_all has no unmatched jets.
 
+analysis.oo_reuse > 1 embeds into each OO event up to that many times, each time with a different
+pp event. Pairs sharing an OO event are correlated, so the histogram errors are too small: take
+errors from the spread between output files (all uses of an OO event are in the same file).
+
 Example usage (-n caps the number of event pairs):
 python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -i2 /rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees/7/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
 """
 
 import argparse
+import inspect
 import math
 from collections import Counter, defaultdict, deque
 from types import SimpleNamespace
@@ -129,6 +136,10 @@ class EmbeddingAnalysis(SubjetEECMixin):
         self.vz_max_diff = getattr(self, 'vz_max_diff', None) or 0
         self.vz_buffer_max = getattr(self, 'vz_buffer_max', 10000)
         self.vz_counts = Counter()
+        self.oo_reuse = getattr(self, 'oo_reuse', 1)
+        if not isinstance(self.oo_reuse, int) or self.oo_reuse < 1:
+            raise ValueError(f"analysis.oo_reuse must be an integer >= 1, not {self.oo_reuse!r}")
+        self.pairs_per_pass = []  # pairs made in each pass over the OO file, before the veto
 
         # --- signal source (file 1) ---
         pp_cfg = self.cfg.get('pp', {})
@@ -147,12 +158,6 @@ class EmbeddingAnalysis(SubjetEECMixin):
 
         # --- background source (file 2) ---
         oo_cfg = self.cfg.get('oo', {})
-        self.oo_source = DataInput(
-            self.oo_file,
-            lhc_run=self.lhc_run,
-            yaml_file=self.oo_tree_struct,
-            n_events=-1,
-        )
         self.oo_selector = AnalysisSelector.load(oo_cfg)
 
         # --- background estimator ---
@@ -218,14 +223,11 @@ class EmbeddingAnalysis(SubjetEECMixin):
         slurm_check = is_slurm()
         n_pairs = 0
         pp_events = self._selected_events(self.pp_source, self.pp_selector, slurm_check)
-        oo_events = self._selected_events(self.oo_source, self.oo_selector, slurm_check)
         if self.vz_max_diff > 0:
             self.logger.info(f"Vertex matching: |vz_OO - vz_pp| <= {self.vz_max_diff} cm (buffer {self.vz_buffer_max} OO events).")
-            pairs = self._vz_matched_pairs(pp_events, oo_events)
         else:
             self.logger.info("No vertex matching.")
-            pairs = zip(pp_events, oo_events)
-        for pp_ev, oo_ev in pairs:
+        for pp_ev, oo_ev in self._event_pairs(pp_events, slurm_check):
             # vetoed after pairing, so the other pairs in the file are unchanged
             if self._is_vetoed(pp_ev):
                 continue
@@ -235,10 +237,39 @@ class EmbeddingAnalysis(SubjetEECMixin):
             if self.nev > 0 and n_pairs >= self.nev:
                 break
         self.logger.info(f"Processed {n_pairs} event pairs.")
+        self.logger.info(f"Pairs per pass over the OO file (analysis.oo_reuse = {self.oo_reuse}): {self.pairs_per_pass}")
+        if inspect.getgeneratorstate(pp_events) == inspect.GEN_CLOSED:
+            self.logger.warning(f"pp events ran out in OO pass {len(self.pairs_per_pass)} of {self.oo_reuse}")
         self.logger.info(f"Vetoed pp events (pp.veto_events): {self.n_vetoed}")
         if self.vz_max_diff > 0:
             self.logger.info(f"Vertex matching counts: {self.vz_counts}")
         self.note_time("Events analyzed")
+
+    def _event_pairs(self, pp_events, disable_bar=False):
+        """
+        Yield (pp event, OO event) pairs from oo_reuse passes over the OO file. The pp events
+        continue from one pass to the next, so each pp event is used at most once. Stops early
+        when the pp events run out.
+        """
+        for _ in range(self.oo_reuse):
+            # a new reader for each pass: DataInput cannot be read twice
+            oo_source = DataInput(
+                self.oo_file,
+                lhc_run=self.lhc_run,
+                yaml_file=self.oo_tree_struct,
+                n_events=-1,
+            )
+            oo_events = self._selected_events(oo_source, self.oo_selector, disable_bar)
+            if self.vz_max_diff > 0:
+                pairs = self._vz_matched_pairs(pp_events, oo_events)
+            else:
+                pairs = zip(pp_events, oo_events)
+            self.pairs_per_pass.append(0)
+            for pair in pairs:
+                self.pairs_per_pass[-1] += 1
+                yield pair
+            if inspect.getgeneratorstate(pp_events) == inspect.GEN_CLOSED:
+                return
 
     def _is_vetoed(self, pp_ev):
         """True if pp_ev matches an entry of pp.veto_events (same run_number, ptHat and vtx_z)."""
@@ -254,7 +285,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
     def _vz_matched_pairs(self, pp_events, oo_events):
         """
         Yield (pp event, OO event) pairs with |vz_OO - vz_pp| <= vz_max_diff, each OO event used
-        once: the oldest waiting OO event in the window, else the next one in the window read from
+        once per call: the oldest waiting OO event in the window, else the next one in the window read from
         file. OO events read on the way wait in FIFOs per VZ_SLICE_WIDTH slice (at most
         vz_buffer_max in total; the oldest is dropped when full). pp events with no OO event in
         their window are skipped. Counts go to self.vz_counts.
@@ -442,6 +473,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
             self.hists['pp_pT_matched'].Fill(pp_j.pt(), weight)
             self.hists['pp_gen_pT_matched'].Fill(pp_gen_j.pt(), weight)
             self.hists['sub_area_sub_pT_matched'].Fill(j.pt(), j.area(), weight)
+            self.hists['sub_pT_rho_cent_matched'].Fill(j.pt(), rho, oo_ev.data['centrality'], weight)
             self.hists['sub_pT_pp_pT_matched'].Fill(pp_j.pt(), j.pt(), weight)
             self.hists['sub_n_pp_n_matched'].Fill(len(pp_j.constituents()), len(combined_constituents), weight)
             self.hists['residual_pp_pT_matched'].Fill(pp_j.pt(), j.pt()-pp_j.pt(), weight)

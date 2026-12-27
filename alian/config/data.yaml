@@ -5,7 +5,7 @@ selections:
     event_sel: sel8Full
     rct: CBT # not Bad for FT0, ITS, TPC tracking, TPC PID
     cent_min: 0.
-    cent_max: 100.
+    cent_max: 10.
   track:
     pt_min: 0.150
     track_sel: globalTrack
@@ -44,6 +44,7 @@ output:
     jet_pT:       ['lin', -40, 200, 120]
     track_pT:     ['lin',   0,  30, 450]
     centrality:   ['lin',   0, 100, 100]
+    cent_0_10:    ['lin',   0,  10,  10]
     multiplicity: ['lin',   0, 5000, 5000]
     rho:          ['lin',   0, 100, 100]
     area:         ['lin',   0, 1.0,  50]
@@ -103,6 +104,10 @@ output:
     sub_area_sub_pT: [2, "sub_area_sub_pT",
       "Subtracted jet area vs subtracted #it{p}_{T};#it{p}_{T}^{sub} (GeV);#it{A}^{sub}",
       jet_pT, area]
+
+    sub_pT_rho_cent: [3, "sub_pT_rho_cent",
+      "Jet-median #rho vs subtracted jet #it{p}_{T} and centrality;#it{p}_{T}^{sub} (GeV);#rho (GeV);centrality (%)",
+      jet_pT, rho, cent_0_10]
 
     sub_pTg: [1, "sub_pTg",
       "Subtracted groomed jet #it{p}_{T};#it{p}_{T,g}^{sub} (GeV);jet count",

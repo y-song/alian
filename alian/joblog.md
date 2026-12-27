@@ -116,6 +116,7 @@
 2067369: 12/14/26. drop tracks fully removed by CS; EECs and 3D response no longer include them.  
 2067995: 12/20/26. embed_cs.py: matched pairs with gen outside the 3D truth binning no longer fill the response or h3_*_matched. see tucker's slides on match filtering.  
 NERSC 63983249: 12/26/26. embed_cs.py. First run on Perlmutter. cent_max 100 -> 10, removed the event veto of the pp event from 2036234  
+NERSC 64001287: 12/27/26. embed_cs.py: added rho vs subtracted jet pT and centrality for matched jets. oo_reuse 1 -> 5  
 
 # OO JE derived data
 1940255: track QA, 0-100%, jet finder and analysis pT > 10 GeV  
@@ -129,6 +130,8 @@ NERSC 63983249: 12/26/26. embed_cs.py. First run on Perlmutter. cent_max 100 -> 
 2060549: zcut = 0.1  
 2067213: zcut = 0.2. Prep for 3D unfolding.  
 2067402: 12/14/26. drop tracks fully removed by CS; EECs and 3D response no longer include them.  
+NERSC 63991517: 12/26/26. data.py. First run on Perlmutter. cent_max 100 -> 10.  
+NERSC 64001334: 12/27/26. data.py: added rho vs subtracted jet pT and centrality  
 
 # OO MB data
 1943944: 0-100%, jet finder and analysis pT > 10 GeV  

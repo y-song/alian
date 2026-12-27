@@ -8,6 +8,8 @@ removed by CS are not in the EECs.
 Histograms ("presub_" = unsubtracted jet, "sub_" = CS jet):
   cent_*, sigma_rho, track_pT   event and track QA
   presub_{pT,eta,phi}, sub_pT, sub_pTg, sub_area_*   jet pT, pT,g and areas
+  sub_pT_rho_cent               (pT, event rho, centrality), one entry per CS jet; compare with
+                                sub_pT_rho_cent_matched in embed_cs.py. sub_pT_* include combinatorial jets
   eec                           all CS jets, vs pT
   data_{sdjet_eec,eec_aa,eec_bb,eec_ab,rg}           SD jets, vs pT,g
   data_*_{jetperp,perpperp,perp1perp2}               perp-cone terms (_assign_to_subjets)
@@ -73,6 +75,7 @@ class DataAnalysis(SubjetEECMixin, AnalysisBase):
             # --- ungroomed: no SD requirement ---
             self.hists['sub_pT'].Fill(j.pt())
             self.hists['sub_area_sub_pT'].Fill(j.pt(), j.area())
+            self.hists['sub_pT_rho_cent'].Fill(j.pt(), self.rho, self.event.centrality)
 
             # Raw counterpart of the CS jet; jet pT stays that of the CS jet
             j_raw = self._raw_jet(j, self.tracks)
