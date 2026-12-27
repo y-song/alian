@@ -115,6 +115,7 @@
 2067336: 12/12/26. New definition for pair purity (not including pairs containing OO tracks in the denominator)  
 2067369: 12/14/26. drop tracks fully removed by CS; EECs and 3D response no longer include them.  
 2067995: 12/20/26. embed_cs.py: matched pairs with gen outside the 3D truth binning no longer fill the response or h3_*_matched. see tucker's slides on match filtering.  
+NERSC 63983249: 12/26/26. embed_cs.py. First run on Perlmutter. cent_max 100 -> 10, removed the event veto of the pp event from 2036234  
 
 # OO JE derived data
 1940255: track QA, 0-100%, jet finder and analysis pT > 10 GeV  
@@ -134,3 +135,4 @@
 1982382: 0-100%, jet finder and analysis pT > 20 GeV, subjob 7 didn't finish  
 1986542: Rerun failed subjob from 1982382  
 1998732: Ignore ghosts for track in jet spectrum  
+NERSC 63980255: 12/26/26. data.py. First run on Perlmutter. cent_max 100 -> 10.  

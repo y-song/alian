@@ -10,6 +10,8 @@ are written to OUTPUT_LIST.
 
 Example usage (from alian/alian, after `cd ~ && source setup.sh`):
 python helper/split_mc_tree.py -i /rstorage/alice/run3/mc_central/LHC26b6_HYL/BerkeleyTrees/tree_list.txt -d /rstorage/youqi/MC_pp_anchored_OO_HYL_split -l list/MC_pp_anchored_OO_HYL_split.txt
+python helper/split_mc_tree.py -i /global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/run3/mc_central/LHC26b6_HYL/BerkeleyTrees/tree_list.t
+xt -d /global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/MC_pp_anchored_OO_HYL_split -l list/MC_pp_anchored_OO_HYL_split.txt
 """
 
 import argparse
