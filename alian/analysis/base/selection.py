@@ -58,6 +58,7 @@ class EventSel(Selection):
     selUpcSingleGapA = auto()
     selUpcSingleGapC = auto()
     selUpcDoubleGap = auto()
+    selTriggerTrackSignal = auto()
     sel8Full = sel8 | selNoSameBunchPileup
     sel8FullPbPb = sel8 | selNoCollInTimeRangeStandard | selNoCollInRofStandard
     selUnanchoredMC = selTVX
