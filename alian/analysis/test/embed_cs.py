@@ -44,17 +44,20 @@ in the output as thermal_config. Extra histograms:
   thermal_ntrack, thermal_pT   N and pT of the generated tracks, unweighted
   sub_pTg, h3_data_eec_{aa,ab,bb}   pseudo-data (analysis.fill_pseudo_data): ALL CS jets passing SD, no
                                 matching, weighted; same names and definitions as in data.py
-Every file has both the response and the pseudo-data: take them from different pp files.
+Every file has both the response and the pseudo-data, which must come from different events. Each pp
+file is a single run, so split by event and not by file: --half 0 analyzes every other selected pp event,
+--half 1 the remaining ones, with different thermal events. Response from one half, pseudo-data from the other.
 
 Example usage (-n caps the number of event pairs):
 python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -i2 /rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees/7/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
-python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -c config/embed_thermal.yaml -o output/thermal_test.root -n 100
+python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -c config/embed_thermal.yaml -o output/thermal_test_half0.root --half 0 -n 100
 """
 
 import argparse
 import inspect
 import math
 from collections import Counter, defaultdict, deque
+from itertools import islice
 from types import SimpleNamespace
 from time import perf_counter
 import numpy as np
@@ -119,7 +122,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
 
     def __init__(self, pp_file, oo_file, output_file, cfg_file,
                  pp_tree_struct, oo_tree_struct,
-                 nev=-1, lhc_run=3):
+                 nev=-1, lhc_run=3, half=None):
         self.pp_file = pp_file
         self.oo_file = oo_file
         self.output_file = output_file
@@ -128,6 +131,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
         self.oo_tree_struct = oo_tree_struct
         self.nev = nev
         self.lhc_run = lhc_run
+        self.half = half # 0 or 1: every other selected pp event; None: all of them
 
     def run(self):
         self.start_time = perf_counter()
@@ -175,10 +179,13 @@ class EmbeddingAnalysis(SubjetEECMixin):
         if self.cfg.get('thermal'):
             if self.oo_file:
                 raise ValueError("The config has a 'thermal' block: run without an OO file (-i2)")
-            self.thermal = ThermalGenerator(self.cfg['thermal'], self.pp_file)
+            self.thermal = ThermalGenerator(self.cfg['thermal'], self.pp_file, self.half)
             self.logger.info(f"Thermal background: {self.thermal.description}")
         elif not self.oo_file:
             raise ValueError("An OO file (-i2) is needed, unless the config has a 'thermal' block")
+        elif self.half is not None:
+            # both halves would be embedded into the same OO events
+            raise ValueError("--half needs a config with a 'thermal' block")
         self.fill_pseudo_data = getattr(self, 'fill_pseudo_data', False)
 
         # --- background estimator ---
@@ -246,6 +253,8 @@ class EmbeddingAnalysis(SubjetEECMixin):
         pp_events = self._selected_events(self.pp_source, self.pp_selector, slurm_check)
         if self.thermal:
             self.logger.info("Thermal background: one generated event per pp event, no vertex matching.")
+            if self.half is not None:
+                self.logger.info(f"Half {self.half}: every other selected pp event.")
         elif self.vz_max_diff > 0:
             self.logger.info(f"Vertex matching: |vz_OO - vz_pp| <= {self.vz_max_diff} cm (buffer {self.vz_buffer_max} OO events).")
         else:
@@ -277,6 +286,8 @@ class EmbeddingAnalysis(SubjetEECMixin):
         when the pp events run out. With a thermal background: one new generated event per pp event.
         """
         if self.thermal:
+            if self.half is not None:
+                pp_events = islice(pp_events, self.half, None, 2)
             for pp_ev in pp_events:
                 yield pp_ev, self.thermal.next_event()
             return
@@ -849,6 +860,10 @@ if __name__ == '__main__':
         '--lhc-run', type=int, default=3,
         help="LHC run number (used for both files).",
     )
+    parser.add_argument(
+        '--half', type=int, choices=(0, 1), default=None,
+        help="Thermal closure test: analyze only the even (0) or odd (1) selected pp events (default: all).",
+    )
     args = parser.parse_args()
 
     ana = EmbeddingAnalysis(
@@ -860,5 +875,6 @@ if __name__ == '__main__':
         oo_tree_struct=args.oo_tree_struct,
         nev=args.nev,
         lhc_run=args.lhc_run,
+        half=args.half,
     )
     ana.run()

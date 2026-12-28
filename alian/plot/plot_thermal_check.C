@@ -1,10 +1,10 @@
 // Thermal background against OO embedding (both from embed_cs.py): event rho (cent_rho, unweighted)
 // and delta-pT of the matched jets (residual_pp_pT_matched) for 40 < pp pT < 100 GeV.
 // Prints mean, standard deviation, core width (Gaussian fit within 3 GeV of the peak) and the tails.
+// Saves output/thermal_check_rho_<tag>.pdf and output/thermal_check_dpT_<tag>.pdf (tag: job ID or file name).
 // Example Usage: root -l -b -q 'plot/plot_thermal_check.C("output/thermal_test.root", "64001287")'
 // Each argument is a job ID (its AnalysisResultsFinal.root is read) or a path ending in .root.
 
-#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <string>
@@ -17,6 +17,7 @@
 #include <TH1.h>
 #include <TH2.h>
 #include <TLegend.h>
+#include <TLine.h>
 #include <TStyle.h>
 #include <TSystem.h>
 
@@ -70,40 +71,112 @@ void PrintDpt(TH1D *h, const char *label)
                       status == 0 ? "" : " (fit failed)", 100 * above, 100 * below, h->GetEffectiveEntries()) << std::endl;
 }
 
-void Style(TH1D *h, int color)
+// Style, legend and axis settings as in plot_dpt.C
+void SetStyle()
 {
-    h->SetLineColor(color);
-    h->SetMarkerColor(color);
-    h->SetMarkerStyle(20);
-    h->SetMarkerSize(0.7);
-    h->SetLineWidth(2);
+    gStyle->Reset("Plain");
+    gStyle->SetOptTitle(1);
+    gStyle->SetOptStat(0);
+    gStyle->SetCanvasColor(10);
+    gStyle->SetCanvasBorderMode(0);
+    gStyle->SetFrameLineWidth(1);
+    gStyle->SetFrameFillColor(kWhite);
+    gStyle->SetPadColor(10);
+    gStyle->SetPadTickX(1);
+    gStyle->SetPadTickY(1);
+    gStyle->SetPadBottomMargin(0.15);
+    gStyle->SetPadLeftMargin(0.15);
+    gStyle->SetHistLineWidth(1);
+    gStyle->SetLineWidth(1);
+    gStyle->SetTitleFillColor(kWhite);
+    gStyle->SetTextFont(42);
+    gStyle->SetLegendBorderSize(0);
+    gStyle->SetLegendFillColor(kWhite);
+    gStyle->SetLegendFont(42);
 }
 
-void DrawPair(TH1D *h_thermal, TH1D *h_oo, double xmin, double xmax, const char *title)
+void FormatHist(TLegend *l, TH1 *hist, const char *text, int color)
 {
-    double ymax = 0;
-    for (TH1D *h : {h_thermal, h_oo})
+    hist->SetMarkerSize(0.8);
+    hist->SetMarkerStyle(8);
+    hist->SetMarkerColor(color);
+    hist->SetLineColor(color);
+    for (TAxis *axis : {hist->GetXaxis(), hist->GetYaxis()})
     {
+        axis->SetTitleFont(42);
+        axis->SetLabelFont(42);
+        axis->SetTitleSize(0.035);
+        axis->SetLabelSize(0.035);
+    }
+    hist->GetXaxis()->SetTitleOffset(1.1);
+    hist->GetYaxis()->SetTitleOffset(1.5);
+    l->AddEntry(hist, text, "pl");
+}
+
+// Thin dotted vertical lines at +/- xcut on the current (log y) pad
+void DrawCutLines(double xcut)
+{
+    gPad->Update(); // pad range is not computed until the pad is painted
+    for (double x : {-xcut, xcut})
+    {
+        TLine *line = new TLine(x, std::pow(10, gPad->GetUymin()), x, std::pow(10, gPad->GetUymax()));
+        line->SetLineStyle(3);
+        line->SetLineWidth(1);
+        line->SetLineColor(kBlack);
+        line->Draw("same");
+    }
+}
+
+// Both distributions, normalized to unit area. symbol: quantity in the mean / sigma legend rows;
+// xcut > 0 draws dotted lines at +/- xcut.
+void DrawPair(TH1D *h_thermal, TH1D *h_oo, double xmin, double xmax, const char *title, const char *symbol,
+              const std::vector<std::string> &info, double legend_x, double xcut, const std::string &outfile)
+{
+    TCanvas *c = new TCanvas(outfile.c_str(), "", 700, 500);
+    c->cd();
+    gPad->SetLogy();
+
+    TLegend *l = new TLegend(legend_x, 0.56, legend_x + 0.31, 0.88, "");
+    l->SetTextSize(0.028);
+    l->SetFillStyle(0);
+    for (const std::string &line : info)
+    {
+        l->AddEntry("NULL", line.c_str(), "h");
+    }
+    l->AddEntry("NULL", "", "h");
+
+    h_oo->SetTitle(title);
+    const std::vector<TH1D *> hists = {h_oo, h_thermal};
+    const std::vector<const char *> labels = {"OO embedding", "Thermal background"};
+    const std::vector<int> colors = {kBlue + 2, kRed + 2};
+    for (size_t i = 0; i < hists.size(); i++)
+    {
+        TH1D *h = hists[i];
+        // full-range values: SetRangeUser below would change them
+        double mean = h->GetMean();
+        double sigma = h->GetStdDev();
         if (h->Integral() > 0)
         {
             h->Scale(1. / h->Integral("width"));
         }
-        ymax = std::max(ymax, h->GetMaximum());
+        FormatHist(l, h, labels[i], colors[i]);
+        l->AddEntry("NULL", Form("#LT%s#GT = %.2f GeV, #sigma(%s) = %.2f", symbol, mean, symbol, sigma), "h");
     }
-    Style(h_oo, kBlue + 1);
-    Style(h_thermal, kRed + 1);
-    h_oo->SetTitle(title);
     h_oo->GetXaxis()->SetRangeUser(xmin, xmax);
-    h_oo->GetYaxis()->SetRangeUser(1e-5, 10 * ymax);
-    gPad->SetLogy();
-    gPad->SetLeftMargin(0.13);
-    h_oo->DrawCopy("e");
-    h_thermal->DrawCopy("e same");
+    h_oo->GetYaxis()->SetRangeUser(1e-4, 1.);
+    h_oo->Draw();
+    h_thermal->Draw("same");
+    l->Draw("same");
+    if (xcut > 0)
+    {
+        DrawCutLines(xcut);
+    }
+    c->SaveAs(outfile.c_str());
 }
 
 void plot_thermal_check(std::string thermal, std::string embedding)
 {
-    gStyle->SetOptStat(0);
+    SetStyle();
 
     TH2 *h_rho_thermal = GetH2(thermal, "cent_rho");
     TH2 *h_rho_oo = GetH2(embedding, "cent_rho");
@@ -127,24 +200,16 @@ void plot_thermal_check(std::string thermal, std::string embedding)
         PrintDpt(GetDpt(h_dpt_oo, lo, hi, Form("dpt_oo_%d_%d", lo, hi)), "OO");
     }
 
-    TCanvas *c = new TCanvas("c", "c", 1200, 500);
-    c->Divide(2, 1);
-    c->cd(1);
-    DrawPair(rho_thermal, rho_oo, 0, 30, "Event #rho;#rho (GeV);Probability density");
-    TLegend *l = new TLegend(0.55, 0.75, 0.88, 0.88);
-    l->SetBorderSize(0);
-    l->AddEntry(rho_thermal, "thermal background", "lp");
-    l->AddEntry(rho_oo, ("OO embedding, " + embedding).c_str(), "lp");
-    l->Draw();
-    c->cd(2);
-    TH1D *dpt_thermal = GetDpt(h_dpt_thermal, 40, 100, "dpt_thermal");
-    TH1D *dpt_oo = GetDpt(h_dpt_oo, 40, 100, "dpt_oo");
-    DrawPair(dpt_thermal, dpt_oo, -20, 20, "Matched jets, 40 < #it{p}_{T}^{pp} < 100 GeV;#it{p}_{T}^{sub} #minus #it{p}_{T}^{pp} (GeV);Probability density");
-
     std::string tag = gSystem->BaseName(thermal.c_str());
     if (tag.size() > 5 && tag.substr(tag.size() - 5) == ".root")
     {
         tag = tag.substr(0, tag.size() - 5);
     }
-    c->SaveAs(("output/thermal_check_" + tag + ".png").c_str());
+    const std::string info_bkg = "pp jets + background 0#minus10%";
+    DrawPair(rho_thermal, rho_oo, 0, 30, "Event #rho;#rho [GeV];Probability density", "#rho",
+             {info_bkg}, 0.57, 0, "output/thermal_check_rho_" + tag + ".pdf");
+    DrawPair(GetDpt(h_dpt_thermal, 40, 100, "dpt_thermal"), GetDpt(h_dpt_oo, 40, 100, "dpt_oo"), -40, 40,
+             "Residual (matched);#deltap_{T} = p_{T}^{combined sub} #minus p_{T}^{pp} [GeV];Probability density", "#deltap_{T}",
+             {info_bkg, "charged jets, anti-#it{k}_{T}, #it{R} = 0.4", "40 < #it{p}_{T}^{pp} < 100 GeV"}, 0.16, 5,
+             "output/thermal_check_dpT_" + tag + ".pdf");
 }

@@ -20,7 +20,7 @@ pp:
     eta_max: 0.5
 
 thermal:
-  seed: 20261227 # combined with the pp file name, see thermal_generator.py
+  seed: 20261227 # combined with the pp file name and --half, see thermal_generator.py
   # N of selected tracks and centrality: OO MB, data.py job 63980255 (sel8Full, CBT, globalTrack, pT > 0.15 GeV)
   ntrack_file: /global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/63980255/AnalysisResultsFinal.root
   ntrack_hist: cent_ntrack
@@ -29,9 +29,16 @@ thermal:
   pt_min: 0.150
   eta_max: 0.9
   pt:
-    function: gamma # pT^(alpha - 1) exp(-pT / beta), the only one implemented so far (draw_pt in thermal_generator.py)
-    alpha: 2.
-    beta: 0.325 # GeV, matches <pT> = 0.695 GeV of the selected OO MB tracks
+    # blast wave fitted to track_pT of the same data.py job in 0.15-2 GeV, agrees within ~1% there and falls below
+    # the data above ~2.5 GeV. Only a parametrization, the values change a lot with the fit range.
+    function: blast_wave # formula in thermal_generator.py
+    T: 0.0780 # GeV
+    beta_s: 0.9627
+    n: 0.833
+    # job 64041520 used pT^(alpha - 1) exp(-pT / beta) instead, beta matching <pT> = 0.695 GeV of the same tracks:
+    # function: gamma
+    # alpha: 2.
+    # beta: 0.325 # GeV
 
 oo: # applied to the thermal tracks and the combined jets
   selections:

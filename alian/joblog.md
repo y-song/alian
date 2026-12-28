@@ -118,6 +118,10 @@
 NERSC 63983249: 12/26/26. embed_cs.py. First run on Perlmutter. cent_max 100 -> 10, removed the event veto of the pp event from 2036234  
 NERSC 64001287: 12/27/26. embed_cs.py: added rho vs subtracted jet pT and centrality for matched jets. oo_reuse 1 -> 5  
 
+# pp MC + thermal embedding
+NERSC 64041520: 12/27/26. Gamma function background  
+NERSC 64058288: 12/27/26. Blast wave background  
+
 # OO JE derived data
 1940255: track QA, 0-100%, jet finder and analysis pT > 10 GeV  
 1984403: track QA, 0-100%, jet finder and analysis pT > 20 GeV, subjobs 24, 54, 60, 68 didn't run  
@@ -139,3 +143,4 @@ NERSC 64001334: 12/27/26. data.py: added rho vs subtracted jet pT and centrality
 1986542: Rerun failed subjob from 1982382  
 1998732: Ignore ghosts for track in jet spectrum  
 NERSC 63980255: 12/26/26. data.py. First run on Perlmutter. cent_max 100 -> 10.  
+NERSC 64040828: 12/27/26. data.py: added rho vs subtracted jet pT and centrality  
