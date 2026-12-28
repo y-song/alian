@@ -37,8 +37,18 @@ analysis.oo_reuse > 1 embeds into each OO event up to that many times, each time
 pp event. Pairs sharing an OO event are correlated, so the histogram errors are too small: take
 errors from the spread between output files (all uses of an OO event are in the same file).
 
+Thermal closure test (config/embed_thermal.yaml): with a 'thermal' block in the config, the OO events
+are replaced by a toy background (analysis/base/thermal_generator.py), one new event per pp event, and
+-i2 is not used. "oo" in histogram names then means thermal tracks. The settings and seed are saved
+in the output as thermal_config. Extra histograms:
+  thermal_ntrack, thermal_pT   N and pT of the generated tracks, unweighted
+  sub_pTg, h3_data_eec_{aa,ab,bb}   pseudo-data (analysis.fill_pseudo_data): ALL CS jets passing SD, no
+                                matching, weighted; same names and definitions as in data.py
+Every file has both the response and the pseudo-data: take them from different pp files.
+
 Example usage (-n caps the number of event pairs):
 python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -i2 /rstorage/alice/run3/data/LHC25ae_mb_100/BerkeleyTrees/7/BerkeleyTree.root -c config/embed_cs.yaml -o output/embed_test.root -n 100
+python analysis/test/embed_cs.py -i1 /rstorage/youqi/MC_pp_anchored_OO_HYL_split/combined1.root -c config/embed_thermal.yaml -o output/thermal_test.root -n 100
 """
 
 import argparse
@@ -55,7 +65,7 @@ alian = heppyy.load_cppyy("alian")
 from cppyy.gbl import std
 
 from ROOT import (
-    TFile, TH2F, TCanvas, TGraph, TEllipse, TLegend,
+    TFile, TH2F, TNamed, TCanvas, TGraph, TEllipse, TLegend,
     kBlack, kRed, kBlue, kGreen,
     RooUnfoldResponse,
 )
@@ -69,6 +79,7 @@ from alian.analysis.base.eec_utils import SubjetEECMixin, CS_ZERO_PT
 from alian.analysis.base.output import Output
 from alian.analysis.base.selector import TrackSelector
 from alian.analysis.base.event import Event, get_selected_tracks, get_selected_particles
+from alian.analysis.base.thermal_generator import ThermalGenerator
 from alian.analysis.base.utils import read_yaml, is_slurm
 from alian.io.data_io import DataInput
 
@@ -159,6 +170,16 @@ class EmbeddingAnalysis(SubjetEECMixin):
         # --- background source (file 2) ---
         oo_cfg = self.cfg.get('oo', {})
         self.oo_selector = AnalysisSelector.load(oo_cfg)
+        # toy background instead of the OO file (thermal closure test)
+        self.thermal = None
+        if self.cfg.get('thermal'):
+            if self.oo_file:
+                raise ValueError("The config has a 'thermal' block: run without an OO file (-i2)")
+            self.thermal = ThermalGenerator(self.cfg['thermal'], self.pp_file)
+            self.logger.info(f"Thermal background: {self.thermal.description}")
+        elif not self.oo_file:
+            raise ValueError("An OO file (-i2) is needed, unless the config has a 'thermal' block")
+        self.fill_pseudo_data = getattr(self, 'fill_pseudo_data', False)
 
         # --- background estimator ---
         self.bkg_estimator = BkgEstimator(self.cfg.get('bkg_estimator') or {}, self.logger)
@@ -223,7 +244,9 @@ class EmbeddingAnalysis(SubjetEECMixin):
         slurm_check = is_slurm()
         n_pairs = 0
         pp_events = self._selected_events(self.pp_source, self.pp_selector, slurm_check)
-        if self.vz_max_diff > 0:
+        if self.thermal:
+            self.logger.info("Thermal background: one generated event per pp event, no vertex matching.")
+        elif self.vz_max_diff > 0:
             self.logger.info(f"Vertex matching: |vz_OO - vz_pp| <= {self.vz_max_diff} cm (buffer {self.vz_buffer_max} OO events).")
         else:
             self.logger.info("No vertex matching.")
@@ -231,17 +254,19 @@ class EmbeddingAnalysis(SubjetEECMixin):
             # vetoed after pairing, so the other pairs in the file are unchanged
             if self._is_vetoed(pp_ev):
                 continue
-            self.hists['delta_vz'].Fill(oo_ev.data['vtx_z'] - pp_ev.data['vtx_z'])
+            if not self.thermal:
+                self.hists['delta_vz'].Fill(oo_ev.data['vtx_z'] - pp_ev.data['vtx_z'])
             self.analyze_event_pair(pp_ev, oo_ev)
             n_pairs += 1
             if self.nev > 0 and n_pairs >= self.nev:
                 break
         self.logger.info(f"Processed {n_pairs} event pairs.")
-        self.logger.info(f"Pairs per pass over the OO file (analysis.oo_reuse = {self.oo_reuse}): {self.pairs_per_pass}")
-        if inspect.getgeneratorstate(pp_events) == inspect.GEN_CLOSED:
-            self.logger.warning(f"pp events ran out in OO pass {len(self.pairs_per_pass)} of {self.oo_reuse}")
+        if not self.thermal:
+            self.logger.info(f"Pairs per pass over the OO file (analysis.oo_reuse = {self.oo_reuse}): {self.pairs_per_pass}")
+            if inspect.getgeneratorstate(pp_events) == inspect.GEN_CLOSED:
+                self.logger.warning(f"pp events ran out in OO pass {len(self.pairs_per_pass)} of {self.oo_reuse}")
         self.logger.info(f"Vetoed pp events (pp.veto_events): {self.n_vetoed}")
-        if self.vz_max_diff > 0:
+        if self.vz_max_diff > 0 and not self.thermal:
             self.logger.info(f"Vertex matching counts: {self.vz_counts}")
         self.note_time("Events analyzed")
 
@@ -249,10 +274,14 @@ class EmbeddingAnalysis(SubjetEECMixin):
         """
         Yield (pp event, OO event) pairs from oo_reuse passes over the OO file. The pp events
         continue from one pass to the next, so each pp event is used at most once. Stops early
-        when the pp events run out.
+        when the pp events run out. With a thermal background: one new generated event per pp event.
         """
+        if self.thermal:
+            for pp_ev in pp_events:
+                yield pp_ev, self.thermal.next_event()
+            return
         for _ in range(self.oo_reuse):
-            # a new reader for each pass: DataInput cannot be read twice
+            # a new DataInput for each pass: DataInput cannot be read twice
             oo_source = DataInput(
                 self.oo_file,
                 lhc_run=self.lhc_run,
@@ -420,6 +449,10 @@ class EmbeddingAnalysis(SubjetEECMixin):
         # --- combined event: pp jet tracks + oo tracks ---
         pp_jet_tracks = [c for j in pp_jets for c in j.constituents()]
         oo_tracks = get_selected_tracks(oo_ev, self.oo_selector.track, index_offset=-9999)
+        if self.thermal:
+            self.hists['thermal_ntrack'].Fill(len(oo_tracks))
+            for t in oo_tracks:
+                self.hists['thermal_pT'].Fill(t.pt())
         combined = self._combined_event(pp_jet_tracks, oo_tracks)
 
         # --- rho from bkg_estimator on the combined event ---
@@ -434,6 +467,8 @@ class EmbeddingAnalysis(SubjetEECMixin):
             self.hists['sub_pT'].Fill(j.pt(), weight)
             self.hists['sub_area_sub_pT'].Fill(j.pt(), j.area(), weight)
         self.hists['sub_njet_pp_njet'].Fill(len(pp_jets), len(combined_jets), weight)
+        if self.fill_pseudo_data:
+            self._fill_pseudo_data(combined_jets, combined, weight)
 
         # --- match the pp det jets to combined jets ---
         # This starts a fresh matching pass, clearing the truth-match JetInfo.
@@ -531,6 +566,17 @@ class EmbeddingAnalysis(SubjetEECMixin):
                 self.do_subjet_eec_perpcone(j, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, combined, "combined_matched", ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
             if self.do_prong_matching:
                 self._fill_prong_matching(pp_subjet_a, pp_subjet_b, subjet_a, subjet_b, "combined_matched", pp_jet_pt_bin=pp_gj_pt, jet_pt_bin=gj.pt(), event_weight=weight)
+
+    def _fill_pseudo_data(self, combined_jets, combined, weight):
+        """Fill sub_pTg and h3_data_eec_* with all CS jets passing SD, matched or not, as data.py does."""
+        for j in combined_jets:
+            subjets = self.get_subjets(j, self.pt_min_combined_jet, rho=0.0)
+            if subjets is None:
+                continue
+            gj, _, subjet_a, subjet_b = subjets
+            self.hists['sub_pTg'].Fill(gj.pt(), weight)
+            self.do_subjet_eec_3d(self._raw_jet(subjet_a, combined), self._raw_jet(subjet_b, combined), "data",
+                                  ew_denom=gj.pt(), jet_pt_bin=gj.pt(), event_weight=weight)
 
     # -----------------------------------------------------------------------
     # event building
@@ -747,6 +793,8 @@ class EmbeddingAnalysis(SubjetEECMixin):
             self.output.save(f)
             for response in self.responses.values():
                 f.WriteTObject(response)
+            if self.thermal:
+                f.WriteTObject(TNamed("thermal_config", self.thermal.description))
 
         self.logger.info("Output saved.")
 
@@ -774,8 +822,8 @@ if __name__ == '__main__':
         help="pp input file (Run3 tree).",
     )
     parser.add_argument(
-        '-i2', '--oo-file', type=str, required=True,
-        help="OO input file (Run3 tree).",
+        '-i2', '--oo-file', type=str, default=None,
+        help="OO input file (Run3 tree). Required, unless the config has a 'thermal' block.",
     )
     parser.add_argument(
         '-o', '--output-file', type=str, default="embed.root",

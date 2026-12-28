@@ -1,0 +1,633 @@
+# Configuration for analysis/test/embed_cs.py, thermal closure test: toy thermal background instead of OO data.
+# File 1: pp Run3 MC; no file 2. Everything except the thermal block, oo.selections, the vertex matching / reuse
+# settings and the extra histograms must stay identical to embed_cs.yaml.
+pp:
+  pTHat_min: 5.0
+  # single pp events dropped by hand (after vz pairing), matched on run_number, ptHat and vtx_z.
+  veto_events: []
+  selections:
+    # event cut drops the whole pp event (particle level too), track_sel applies to det tracks only
+    event:
+      event_sel: sel8Full
+      rct: CBT # not Bad for FT0, ITS, TPC tracking, TPC PID
+    track:
+      pt_min: 0.150
+      track_sel: globalTrack
+  jet_finder:
+    R: 0.4
+    alg: antikt
+    pT_min: 5.0
+    eta_max: 0.5
+
+thermal:
+  seed: 20261227 # combined with the pp file name, see thermal_generator.py
+  # N of selected tracks and centrality: OO MB, data.py job 63980255 (sel8Full, CBT, globalTrack, pT > 0.15 GeV)
+  ntrack_file: /global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/63980255/AnalysisResultsFinal.root
+  ntrack_hist: cent_ntrack
+  cent_min: 0.
+  cent_max: 10.
+  pt_min: 0.150
+  eta_max: 0.9
+  pt:
+    function: gamma # pT^(alpha - 1) exp(-pT / beta), the only one implemented so far (draw_pt in thermal_generator.py)
+    alpha: 2.
+    beta: 0.325 # GeV, matches <pT> = 0.695 GeV of the selected OO MB tracks
+
+oo: # applied to the thermal tracks and the combined jets
+  selections:
+    track:
+      pt_min: 0.150
+  jet_finder:
+    R: 0.4
+    alg: antikt
+    pT_min: 20.0
+    eta_max: 0.5
+    ghost_area: 0.01
+
+bkg_estimator:
+  type: jet
+  max_eta: 0.9
+  bge_R: 0.4 # jet median
+  ghost_area: 0.01 # default for jet median active-area ghosts
+
+constituent_subtractor:
+  max_eta: 0.9
+  max_distance: 0.3 # default is -1
+  alpha: 0 # default
+  ghost_area: 0.01 # default
+  max_pt_correct: 100
+  bge_rho_grid_size: 0.1 # not used if using jet median bkg_estimator
+  remove_zero_pt_particles: false # keep fully subtracted particles with pT = 1e-50 (and their user_index), for matching between subtracted and presubtracted particles
+
+analysis:
+  pt_min_pp_jet: 5.0
+  pt_min_combined_jet: 20.0
+  pt_min_eec: 1.0
+  perpcone_R: 0.4
+  mc_fraction_threshold: 0.5
+  prong_match_threshold: 0.5 # pp subjet is matched to a CS subjet if > this fraction of its pT is found there
+  fill_pseudo_data: true # sub_pTg and h3_data_eec_*: all CS jets, not only matched ones
+  z_cut: 0.2
+  do_perpcone: true # perp-cone EEC terms
+  do_prong_matching: true # combined_matched_prong_match
+  fill_response: true # 3D subjet EEC response (h3_*, response_roounfold_*), needs track_mcid / truth_mcid in the pp tree
+
+output:
+  bins:
+    jet_pT:     ['lin', -40, 200, 120]
+    count:      ['lin',  -2, 200, 202]
+    residual:   ['lin', -80,  80, 160]
+    rho:        ['lin',   0, 100, 100]
+    area:       ['lin',   0, 1.0,  50]
+    centrality: ['lin',   0, 100, 100]
+    cent_0_10:  ['lin',   0,  10,  10]
+    ntrack:     ['lin',   0, 500, 500]
+    track_pT:   ['lin',   0,  30, 450]
+    dR:         ['lin',   0, 1.0, 100]
+    RL:         ['log', 1.0e-4, 1.0, 48]
+    ghost_dR:   ['lin',   0, 0.2, 80]
+    assign:     ['custom', [-0.5, 0.5, 1.5, 2.5]]
+    prong_match: ['custom', [-0.5, 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5]]
+    # 3D unfolding (eec_utils.py); must be identical in embed_cs.yaml and data.yaml
+    resp_det_pTg: ['custom', [20, 40, 60, 80, 100, 120, 150]]
+    resp_gen_pTg: ['custom', [5, 10, 20, 40, 60, 80, 100, 120, 150, 200]]
+    resp_RL:      ['log', 1.0e-2, 1.0, 24]
+    resp_w:       ['log', 1.0e-5, 0.31622776601683794, 20] # 1e-5 to 10^-0.5
+
+  histograms:
+    # --- Existing jet, background and matching histograms ---
+
+    pp_pT: [1, "pp_pT",
+      "pp jet #it{p}_{T};#it{p}_{T}^{pp} (GeV);jet count",
+      jet_pT]
+
+    pp_n: [1, "pp_n",
+      "pp jet #it{N};#it{N}^{pp} (GeV);jet count",
+      count]
+
+    combined_pT_preselect: [1, "combined_pT_preselect",
+      "Combined jet #it{p}_{T} before selection;#it{p}_{T}^{combined} (GeV);jet count",
+      jet_pT]
+
+    sub_pT_preselect: [1, "sub_pT_preselect",
+      "Subtracted combined jet #it{p}_{T} before selection;#it{p}_{T}^{sub} (GeV);jet count",
+      jet_pT]
+
+    sub_pT: [1, "sub_pT",
+      "Subtracted combined jet #it{p}_{T};#it{p}_{T}^{sub} (GeV);jet count",
+      jet_pT]
+
+    sub_njet_pp_njet: [2, "sub_njet_pp_njet",
+      "Subtracted jet count vs pp jet count;pp jet count;subtracted jet count",
+      count, count]
+
+    pp_pT_matched: [1, "pp_pT_matched",
+      "Matched pp jet #it{p}_{T};#it{p}_{T}^{pp} (GeV);jet count",
+      jet_pT]
+
+    cent_rho: [2, "cent_rho",
+      "Jet-median #rho vs centrality;#rho (GeV);centrality (%)",
+      rho, centrality]
+
+    thermal_ntrack: [1, "thermal_ntrack",
+      "Thermal tracks per event;N(tracks);events",
+      ntrack]
+
+    thermal_pT: [1D, "thermal_pT",
+      "Thermal track #it{p}_{T};#it{p}_{T} (GeV);tracks",
+      track_pT]
+
+    sub_area_sub_pT: [2, "sub_area_sub_pT",
+      "Subtracted jet area vs subtracted #it{p}_{T};#it{p}_{T}^{sub} (GeV);#it{A}^{sub}",
+      jet_pT, area]
+
+    combined_sub_cutflow: [1, "combined_sub_cutflow",
+      "Combined jet cutflow;selections;jet count",
+      count]
+
+    candidate_dR: [1, "candidate_dR",
+      "Matched jet #Delta#it{R} (uniqueness not enforced yet);#Delta#it{R}(combined, pp det);jet count",
+      dR]
+
+    pp_pTg_pp_pT_matched: [2, "pp_pTg_pp_pT_matched",
+      "Groomed pp jet #it{p}_{T} vs pp jet #it{p}_{T} (matched);#it{p}_{T}^{pp} (GeV);#it{p}_{T,g}^{pp} (GeV)",
+      jet_pT, jet_pT]
+
+    sub_area_sub_pT_matched: [2, "sub_area_sub_pT_matched",
+      "Subtracted jet area vs subtracted #it{p}_{T} (matched);#it{p}_{T}^{sub} (GeV);#it{A}^{sub}",
+      jet_pT, area]
+
+    sub_pT_rho_cent_matched: [3, "sub_pT_rho_cent_matched",
+      "Jet-median #rho vs subtracted jet #it{p}_{T} and centrality (matched);#it{p}_{T}^{sub} (GeV);#rho (GeV);centrality (%)",
+      jet_pT, rho, cent_0_10]
+
+    sub_area_a_sub_pTg_matched: [2, "sub_area_a_sub_pTg_matched",
+      "Area of CS subjet A vs subtracted #it{p}_{T,g} (matched);#it{p}_{T,g}^{sub} (GeV);#it{A}_{A}",
+      jet_pT, area]
+
+    sub_area_b_sub_pTg_matched: [2, "sub_area_b_sub_pTg_matched",
+      "Area of CS subjet B vs subtracted #it{p}_{T,g} (matched);#it{p}_{T,g}^{sub} (GeV);#it{A}_{B}",
+      jet_pT, area]
+
+    sub_pT_pp_pT_matched: [2, "sub_pT_pp_pT_matched",
+      "Subtracted combined jet #it{p}_{T} vs pp jet #it{p}_{T} (matched);#it{p}_{T}^{pp} (GeV);#it{p}_{T}^{sub} (GeV)",
+      jet_pT, jet_pT]
+
+    sub_pTg_pp_pTg_matched: [2, "sub_pTg_pp_pTg_matched",
+      "Subtracted groomed combined jet #it{p}_{T} vs groomed pp jet #it{p}_{T} (matched);#it{p}_{T,g}^{pp} (GeV);#it{p}_{T,g}^{sub} (GeV)",
+      jet_pT, jet_pT]
+
+    sub_n_pp_n_matched: [2, "sub_n_pp_n_matched",
+      "Combined jet multiplicity vs pp jet multiplicity (matched);#it{N}^{pp};#it{N}^{combined}",
+      count, count]
+
+    sub_ng_pp_ng_matched: [2, "sub_ng_pp_ng_matched",
+      "Groomed combined jet multiplicity vs groomed pp jet multiplicity (matched);#it{N}_{g}^{pp};#it{N}_{g}^{combined}",
+      count, count]
+
+    residual_pp_pT_matched: [2, "residual_pp_pT_matched",
+      "Residual vs pp jet #it{p}_{T} (matched);#it{p}_{T}^{pp} (GeV);#it{p}_{T}^{sub} - #it{p}_{T}^{pp} (GeV)",
+      jet_pT, residual]
+
+    residual_sub_pT_matched: [2, "residual_sub_pT_matched",
+      "Residual vs subtracted combined jet #it{p}_{T} (matched);#it{p}_{T}^{sub} (GeV);#it{p}_{T}^{sub} - #it{p}_{T}^{pp} (GeV)",
+      jet_pT, residual]
+
+    residual_pp_pTg_matched: [2, "residual_pp_pTg_matched",
+      "Groomed residual vs groomed pp jet #it{p}_{T} (matched);#it{p}_{T,g}^{pp} (GeV);#it{p}_{T,g}^{sub} - #it{p}_{T,g}^{pp} (GeV)",
+      jet_pT, residual]
+
+    residual_sub_pTg_matched: [2, "residual_sub_pTg_matched",
+      "Groomed residual vs subtracted groomed combined jet #it{p}_{T} (matched);#it{p}_{T,g}^{sub} (GeV);#it{p}_{T,g}^{sub} - #it{p}_{T,g}^{pp} (GeV)",
+      jet_pT, residual]
+
+    pp_pTg: [1, "pp_pTg",
+      "Groomed pp jet pT;#it{p}_{T,g}^{pp} (GeV);jet count",
+      jet_pT]
+
+    pp_pTg_matched: [1, "pp_pTg_matched",
+      "Groomed matched pp jet pT;#it{p}_{T,g}^{pp} (GeV);jet count",
+      jet_pT]
+
+    sub_pTg_matched: [1, "sub_pTg_matched",
+      "Subtracted groomed matched combined jet pT;#it{p}_{T,g}^{sub} (GeV);jet count",
+      jet_pT]
+
+    sub_pTg_matched_to_ungroomed_only: [1, "sub_pTg_matched_to_ungroomed_only",
+      "Subtracted groomed combined jet pT, matched, SD on the combined jet only;#it{p}_{T,g}^{sub} (GeV);jet count",
+      jet_pT]
+
+    # --- pp EEC and groomed radius ---
+
+    pp_eec: [2, "pp_eec",
+      "pp EEC;#it{p}_{T}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_sdjet_eec: [2, "pp_sdjet_eec",
+      "pp EEC for SD-tagged jets (original constituents);#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_eec_aa: [2, "pp_eec_aa",
+      "pp EEC AA;#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_eec_bb: [2, "pp_eec_bb",
+      "pp EEC BB;#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_eec_ab: [2, "pp_eec_ab",
+      "pp EEC AB (one orientation);#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_rg: [2, "pp_rg",
+      "pp groomed radius;#it{p}_{T,g}^{pp} (GeV);R_{g}",
+      jet_pT, RL]
+
+    # --- Matched pp EEC and groomed radius ---
+
+    pp_matched_eec: [2, "pp_matched_eec",
+      "Matched pp EEC;#it{p}_{T}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_matched_sdjet_eec: [2, "pp_matched_sdjet_eec",
+      "Matched pp EEC for SD-tagged jets (original constituents);#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_matched_eec_aa: [2, "pp_matched_eec_aa",
+      "Matched pp EEC AA;#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_matched_eec_bb: [2, "pp_matched_eec_bb",
+      "Matched pp EEC BB;#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_matched_eec_ab: [2, "pp_matched_eec_ab",
+      "Matched pp EEC AB (one orientation);#it{p}_{T,g}^{pp} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_matched_rg: [2, "pp_matched_rg",
+      "Matched pp groomed radius;#it{p}_{T,g}^{pp} (GeV);R_{g}",
+      jet_pT, RL]
+
+    # --- pp gen (PYTHIA particle-level) jets ---
+
+    pp_gen_all_pT: [1, "pp_gen_all_pT",
+      "All pp gen jet #it{p}_{T};#it{p}_{T}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_all_pTg: [1, "pp_gen_all_pTg",
+      "Groomed pT of all pp gen jets;#it{p}_{T,g}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_all_eec: [2, "pp_gen_all_eec",
+      "pp gen EEC, all gen jets;#it{p}_{T}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_sdjet_eec: [2, "pp_gen_all_sdjet_eec",
+      "pp gen EEC for SD-tagged jets (original constituents), all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_eec_aa: [2, "pp_gen_all_eec_aa",
+      "pp gen EEC AA, all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_eec_bb: [2, "pp_gen_all_eec_bb",
+      "pp gen EEC BB, all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_eec_ab: [2, "pp_gen_all_eec_ab",
+      "pp gen EEC AB (one orientation), all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_all_rg: [2, "pp_gen_all_rg",
+      "pp gen groomed radius, all gen jets;#it{p}_{T,g}^{gen} (GeV);R_{g}",
+      jet_pT, RL]
+
+    pp_gen_pT: [1, "pp_gen_pT",
+      "pp gen jet #it{p}_{T} (matched to pp det);#it{p}_{T}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_pTg: [1, "pp_gen_pTg",
+      "Groomed pp gen jet #it{p}_{T} (matched to pp det);#it{p}_{T,g}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_eec: [2, "pp_gen_eec",
+      "pp gen EEC;#it{p}_{T}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_sdjet_eec: [2, "pp_gen_sdjet_eec",
+      "pp gen EEC for SD-tagged jets (original constituents);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_eec_aa: [2, "pp_gen_eec_aa",
+      "pp gen EEC AA;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_eec_bb: [2, "pp_gen_eec_bb",
+      "pp gen EEC BB;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_eec_ab: [2, "pp_gen_eec_ab",
+      "pp gen EEC AB (one orientation);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_rg: [2, "pp_gen_rg",
+      "pp gen groomed radius;#it{p}_{T,g}^{gen} (GeV);R_{g}",
+      jet_pT, RL]
+
+    # --- Matched pp gen jets (partner of the matched pp det jet, gen passes SD) ---
+
+    pp_gen_pT_matched: [1, "pp_gen_pT_matched",
+      "Matched pp gen jet #it{p}_{T};#it{p}_{T}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_pTg_matched: [1, "pp_gen_pTg_matched",
+      "Groomed matched pp gen jet #it{p}_{T};#it{p}_{T,g}^{gen} (GeV);jet count",
+      jet_pT]
+
+    pp_gen_pTg_pp_gen_pT_matched: [2, "pp_gen_pTg_pp_gen_pT_matched",
+      "Groomed pp gen jet #it{p}_{T} vs pp gen jet #it{p}_{T} (matched);#it{p}_{T}^{gen} (GeV);#it{p}_{T,g}^{gen} (GeV)",
+      jet_pT, jet_pT]
+
+    sub_pT_pp_gen_pT_matched: [2, "sub_pT_pp_gen_pT_matched",
+      "Subtracted combined jet #it{p}_{T} vs pp gen jet #it{p}_{T} (matched);#it{p}_{T}^{gen} (GeV);#it{p}_{T}^{sub} (GeV)",
+      jet_pT, jet_pT]
+
+    sub_pTg_pp_gen_pTg_matched: [2, "sub_pTg_pp_gen_pTg_matched",
+      "Subtracted groomed combined jet #it{p}_{T} vs groomed pp gen jet #it{p}_{T} (matched);#it{p}_{T,g}^{gen} (GeV);#it{p}_{T,g}^{sub} (GeV)",
+      jet_pT, jet_pT]
+
+    residual_pp_gen_pT_matched: [2, "residual_pp_gen_pT_matched",
+      "Residual vs pp gen jet #it{p}_{T} (matched);#it{p}_{T}^{gen} (GeV);#it{p}_{T}^{sub} - #it{p}_{T}^{gen} (GeV)",
+      jet_pT, residual]
+
+    residual_sub_pT_gen_matched: [2, "residual_sub_pT_gen_matched",
+      "Residual to gen vs subtracted combined jet #it{p}_{T} (matched);#it{p}_{T}^{sub} (GeV);#it{p}_{T}^{sub} - #it{p}_{T}^{gen} (GeV)",
+      jet_pT, residual]
+
+    residual_pp_gen_pTg_matched: [2, "residual_pp_gen_pTg_matched",
+      "Groomed residual vs groomed pp gen jet #it{p}_{T} (matched);#it{p}_{T,g}^{gen} (GeV);#it{p}_{T,g}^{sub} - #it{p}_{T,g}^{gen} (GeV)",
+      jet_pT, residual]
+
+    residual_sub_pTg_gen_matched: [2, "residual_sub_pTg_gen_matched",
+      "Groomed residual to gen vs subtracted groomed combined jet #it{p}_{T} (matched);#it{p}_{T,g}^{sub} (GeV);#it{p}_{T,g}^{sub} - #it{p}_{T,g}^{gen} (GeV)",
+      jet_pT, residual]
+
+    pp_gen_matched_eec: [2, "pp_gen_matched_eec",
+      "Matched pp gen EEC;#it{p}_{T}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_sdjet_eec: [2, "pp_gen_matched_sdjet_eec",
+      "Matched pp gen EEC for SD-tagged jets (original constituents);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_eec_aa: [2, "pp_gen_matched_eec_aa",
+      "Matched pp gen EEC AA;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_eec_bb: [2, "pp_gen_matched_eec_bb",
+      "Matched pp gen EEC BB;#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_eec_ab: [2, "pp_gen_matched_eec_ab",
+      "Matched pp gen EEC AB (one orientation);#it{p}_{T,g}^{gen} (GeV);R_{L}",
+      jet_pT, RL]
+
+    pp_gen_matched_rg: [2, "pp_gen_matched_rg",
+      "Matched pp gen groomed radius;#it{p}_{T,g}^{gen} (GeV);R_{g}",
+      jet_pT, RL]
+
+    # --- Matched combined EEC and groomed radius ---
+
+    combined_matched_eec: [2, "combined_matched_eec",
+      "Matched combined EEC;#it{p}_{T}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_sdjet_eec: [2, "combined_matched_sdjet_eec",
+      "Matched combined EEC for SD-tagged jets (original constituents);#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_aa: [2, "combined_matched_eec_aa",
+      "Matched combined EEC AA;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_bb: [2, "combined_matched_eec_bb",
+      "Matched combined EEC BB;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_ab: [2, "combined_matched_eec_ab",
+      "Matched combined EEC AB (one orientation);#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_rg: [2, "combined_matched_rg",
+      "Matched combined groomed radius;#it{p}_{T,g}^{sub} (GeV);R_{g}",
+      jet_pT, RL]
+
+    # --- Matched combined subjet EEC perp-cone terms ---
+
+    combined_matched_eec_aa_jetperp: [2, "combined_matched_eec_aa_jetperp",
+      "Matched combined EEC AA, jet-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_aa_perpperp: [2, "combined_matched_eec_aa_perpperp",
+      "Matched combined EEC AA, perp-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_aa_perp1perp2: [2, "combined_matched_eec_aa_perp1perp2",
+      "Matched combined EEC AA, perp1-perp2;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_ab_jetperp: [2, "combined_matched_eec_ab_jetperp",
+      "Matched combined EEC AB (one orientation), jet-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_ab_perpperp: [2, "combined_matched_eec_ab_perpperp",
+      "Matched combined EEC AB (one orientation), perp-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_ab_perp1perp2: [2, "combined_matched_eec_ab_perp1perp2",
+      "Matched combined EEC AB (one orientation), perp1-perp2;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_bb_jetperp: [2, "combined_matched_eec_bb_jetperp",
+      "Matched combined EEC BB, jet-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_bb_perpperp: [2, "combined_matched_eec_bb_perpperp",
+      "Matched combined EEC BB, perp-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_bb_perp1perp2: [2, "combined_matched_eec_bb_perp1perp2",
+      "Matched combined EEC BB, perp1-perp2;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    # --- Matched combined subjet EEC split by truth pair origin ---
+
+    combined_matched_eec_aa_sigsig: [2, "combined_matched_eec_aa_sigsig",
+      "Matched combined EEC AA, truth sig-sig;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_aa_sigbkg: [2, "combined_matched_eec_aa_sigbkg",
+      "Matched combined EEC AA, truth sig-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_aa_bkgbkg: [2, "combined_matched_eec_aa_bkgbkg",
+      "Matched combined EEC AA, truth bkg-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_ab_sigsig: [2, "combined_matched_eec_ab_sigsig",
+      "Matched combined EEC AB (one orientation), truth sig-sig;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_ab_sigbkg: [2, "combined_matched_eec_ab_sigbkg",
+      "Matched combined EEC AB (one orientation), truth sig-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_ab_bkgbkg: [2, "combined_matched_eec_ab_bkgbkg",
+      "Matched combined EEC AB (one orientation), truth bkg-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_bb_sigsig: [2, "combined_matched_eec_bb_sigsig",
+      "Matched combined EEC BB, truth sig-sig;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_bb_sigbkg: [2, "combined_matched_eec_bb_sigbkg",
+      "Matched combined EEC BB, truth sig-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_eec_bb_bkgbkg: [2, "combined_matched_eec_bb_bkgbkg",
+      "Matched combined EEC BB, truth bkg-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    # --- Matched combined SD-jet EEC: perp-cone terms and truth pair origin ---
+
+    combined_matched_sdjet_eec_jetperp: [2, "combined_matched_sdjet_eec_jetperp",
+      "Matched combined EEC for SD-tagged jets (original constituents), jet-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_sdjet_eec_perpperp: [2, "combined_matched_sdjet_eec_perpperp",
+      "Matched combined EEC for SD-tagged jets (original constituents), perp-perp;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_sdjet_eec_perp1perp2: [2, "combined_matched_sdjet_eec_perp1perp2",
+      "Matched combined EEC for SD-tagged jets (original constituents), perp1-perp2;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_sdjet_eec_sigsig: [2, "combined_matched_sdjet_eec_sigsig",
+      "Matched combined EEC for SD-tagged jets (original constituents), truth sig-sig;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_sdjet_eec_sigbkg: [2, "combined_matched_sdjet_eec_sigbkg",
+      "Matched combined EEC for SD-tagged jets (original constituents), truth sig-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    combined_matched_sdjet_eec_bkgbkg: [2, "combined_matched_sdjet_eec_bkgbkg",
+      "Matched combined EEC for SD-tagged jets (original constituents), truth bkg-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
+      jet_pT, RL]
+
+    # --- Reclustering A/B assignment diagnostics (perp cones) ---
+
+    combined_matched_perp_assign: [2, "combined_matched_perp_assign",
+      "Perp-cone particle assignment by reclustering (0: A, 1: B, 2: neither);#it{p}_{T,g}^{sub} (GeV);category",
+      jet_pT, assign]
+
+    combined_matched_perp_assign_rg: [2, "combined_matched_perp_assign_rg",
+      "Perp-cone particle assignment by reclustering (0: A, 1: B, 2: neither);R_{g};category",
+      RL, assign]
+
+    # --- Subjet prong matching (pp det subjets vs CS subjets) ---
+
+    combined_matched_prong_match: [3, "combined_matched_prong_match",
+      "Prong matching category (see embed_cs.py docstring);#it{p}_{T,g}^{pp} (GeV);#it{p}_{T,g}^{sub} (GeV);category",
+      jet_pT, jet_pT, prong_match]
+
+    # --- 3D subjet EEC response (analysis.fill_response, see embed_cs.py docstring) ---
+    # "2D equivalent": the same pairs from the same jets in a 2D histogram, with w as the
+    # fill weight instead of an axis, AA/BB counted in both orders (2x), and finer binning
+
+    # 2D equivalent: combined_matched_eec_aa_sigsig
+    h3_reco_all_eec_aa: [3D, "h3_reco_all_eec_aa",
+      "Det AA pp-pp pairs, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_aa_sigbkg + combined_matched_eec_aa_bkgbkg
+    h3_reco_oo_eec_aa: [3D, "h3_reco_oo_eec_aa",
+      "Det AA pairs with an OO track, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_reco_matched_eec_aa: [3D, "h3_reco_matched_eec_aa",
+      "Det AA pairs with a gen partner;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_gen_matched_eec_aa: [3D, "h3_gen_matched_eec_aa",
+      "Gen AA pairs with a det partner;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: pp_gen_all_eec_aa
+    h3_gen_all_eec_aa: [3D, "h3_gen_all_eec_aa",
+      "Gen AA pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_ab_sigsig
+    h3_reco_all_eec_ab: [3D, "h3_reco_all_eec_ab",
+      "Det AB pp-pp pairs, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_ab_sigbkg + combined_matched_eec_ab_bkgbkg
+    h3_reco_oo_eec_ab: [3D, "h3_reco_oo_eec_ab",
+      "Det AB pairs with an OO track, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_reco_matched_eec_ab: [3D, "h3_reco_matched_eec_ab",
+      "Det AB pairs with a gen partner;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_gen_matched_eec_ab: [3D, "h3_gen_matched_eec_ab",
+      "Gen AB pairs with a det partner;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: pp_gen_all_eec_ab
+    h3_gen_all_eec_ab: [3D, "h3_gen_all_eec_ab",
+      "Gen AB pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_bb_sigsig
+    h3_reco_all_eec_bb: [3D, "h3_reco_all_eec_bb",
+      "Det BB pp-pp pairs, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: combined_matched_eec_bb_sigbkg + combined_matched_eec_bb_bkgbkg
+    h3_reco_oo_eec_bb: [3D, "h3_reco_oo_eec_bb",
+      "Det BB pairs with an OO track, groomed matched jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_reco_matched_eec_bb: [3D, "h3_reco_matched_eec_bb",
+      "Det BB pairs with a gen partner;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_gen_matched_eec_bb: [3D, "h3_gen_matched_eec_bb",
+      "Gen BB pairs with a det partner;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: pp_gen_all_eec_bb
+    h3_gen_all_eec_bb: [3D, "h3_gen_all_eec_bb",
+      "Gen BB pairs, all gen jets passing SD;#it{p}_{T,g}^{gen} (GeV);R_{L};#it{w}",
+      resp_gen_pTg, resp_RL, resp_w]
+
+    # --- Pseudo-data for the closure test: all CS jets passing SD, no matching (names as in data.yaml) ---
+
+    sub_pTg: [1, "sub_pTg",
+      "Subtracted groomed jet #it{p}_{T}, all CS jets;#it{p}_{T,g}^{sub} (GeV);jet count",
+      jet_pT]
+
+    h3_data_eec_aa: [3D, "h3_data_eec_aa",
+      "Pseudo-data AA pairs, all SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_data_eec_ab: [3D, "h3_data_eec_ab",
+      "Pseudo-data AB pairs, all SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    h3_data_eec_bb: [3D, "h3_data_eec_bb",
+      "Pseudo-data BB pairs, all SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
