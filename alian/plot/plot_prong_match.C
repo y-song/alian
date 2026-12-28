@@ -99,8 +99,8 @@ void FormatHist(TH1 *hist, int markercolor = 1, int markerstyle = 8)
 void addLegendInfo(TLegend *l, TString jetR, TString plot_text)
 {
     l->SetTextSize(0.045);
-    l->AddEntry("NULL", "pp jets + OO 0#minus100% " + plot_text, "h");
-    l->AddEntry("NULL", "Anti-#it{k}_{T} full jets, #it{R} = " + jetR, "h");
+    l->AddEntry("NULL", "pp jets + OO 0#minus10% " + plot_text, "h");
+    l->AddEntry("NULL", "Anti-#it{k}_{T} ch. jets, #it{R} = " + jetR, "h");
     l->AddEntry("NULL", "SD #it{z}_{cut} = 0.2, #beta = 0", "h");
     l->SetTextSize(0.037);
     l->SetBorderSize(0);
@@ -112,7 +112,8 @@ void plot_prong_match(std::string file_name, std::string pt_min, std::string pt_
     gStyle->SetOptStat(0);
     SetStyle();
 
-    std::string infile = "/rstorage/youqi/" + file_name + "/AnalysisResultsFinal.root";
+    // std::string infile = "/rstorage/youqi/" + file_name + "/AnalysisResultsFinal.root";
+    std::string infile = "/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/" + file_name + "/AnalysisResultsFinal.root";
     std::string jetR = "04";
     std::string jetR_str = "0.4";
     const std::string hname = "combined_matched_prong_match";
@@ -197,7 +198,7 @@ void plot_prong_match(std::string file_name, std::string pt_min, std::string pt_
     std::cout << "  leading purity (0+1+3): " << (n_cat[0] + n_cat[1] + n_cat[3]) / ntot << std::endl;
     std::cout << "  subleading purity (0+2+4): " << (n_cat[0] + n_cat[2] + n_cat[4]) / ntot << std::endl;
 
-    std::string outbase = "/home/youqi/alian/alian/output/prong_match_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name;
+    std::string outbase = "/global/cfs/cdirs/alice/youqi/alian/alian/output/prong_match_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name;
     std::string ptbin = pt_min + " < #it{p}_{T,g}^{sub} < " + pt_max + " GeV/#it{c}";
 
     // axis ranges as in Fig. 41: log y from 1e-3 to 10, pT,det from 0 to 150

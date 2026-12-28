@@ -84,7 +84,7 @@ void addStatsEntry(TLegend *l, double mean, double sigma)
 void addLegendInfo(TLegend *l, string pt_min, string pt_max, string jetR)
 {
     l->SetTextSize(0.032);
-    l->AddEntry("NULL", "pp jets + OO 0#minus100%", "h");
+    l->AddEntry("NULL", "pp jets + OO 0#minus10%", "h");
     l->AddEntry("NULL", ("charged jets, anti-#it{k}_{T}, #it{R} =" + jetR).c_str(), "h");
     l->AddEntry("NULL", "", "h");
     l->SetBorderSize(0);
@@ -133,8 +133,8 @@ void plot_dpt(string jobID)
     const string jetR = "04";
     const string jetRPoint = "0.4";
 
-    TFile *f = new TFile(("/rstorage/youqi/" + jobID + "/AnalysisResultsFinal.root").c_str(), "READ");
-    // TFile *f = new TFile("/home/youqi/alian/alian/output/embed_111226.root", "READ");
+    // TFile *f = new TFile(("/rstorage/youqi/" + jobID + "/AnalysisResultsFinal.root").c_str(), "READ");
+    TFile *f = new TFile(("/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/" + jobID + "/AnalysisResultsFinal.root").c_str(), "READ");
     TH2D *h_residual_pp_pT_matched = (TH2D *)f->Get("residual_pp_pT_matched");
     TH2D *h_residual_sub_pT_matched = (TH2D *)f->Get("residual_sub_pT_matched");
 
