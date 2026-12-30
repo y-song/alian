@@ -1,7 +1,7 @@
 #! /bin/bash
 # For Perlmutter (NERSC). The Hiccup version is merge.sh.
 
-JOB_ID=64001287
+JOB_ID=64040828
 N_TASKS=33   # array 0-32 in submit_embed.sh, array 0-122 in submit_data.sh
 
 

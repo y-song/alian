@@ -1,12 +1,12 @@
-// Event rho vs CS-subtracted jet pT, triggered data against embedding.
-// Data: sub_pT_rho_cent (all CS jets). Embedding: sub_pT_rho_cent_matched (matched, weighted).
-// Default: embedding as is (solid lines, full markers). As a check, also shown reweighted to the
-// centrality distribution of the data jets in the same pT bin, in 1% bins (dashed, open markers).
+// Event rho vs CS-subtracted jet pT, OO derived data (DD) against OO MB data.
+// Both: sub_pT_rho_cent (all CS jets).
+// Default: MB as is (solid lines, full markers). As a check, also shown reweighted to the
+// centrality distribution of the DD jets in the same pT bin, in 1% bins (dashed, open markers).
 // Errors: statistical, sqrt(sum of w^2), treating all jets as independent (default).
 // Optional check: jackknife = true takes the errors from the spread between the job's output
 // files instead, which allows for correlations between jets (e.g. OO events used several times).
-// Example Usage: root -l -b -q 'plot/plot_rho_vs_jet_pt.C("<data jobid>", "<embedding jobid>")'
-// With jackknife errors:  root -l -b -q 'plot/plot_rho_vs_jet_pt.C("<data jobid>", "<embedding jobid>", true)'
+// Example Usage: root -l -b -q 'plot/plot_rho_vs_jet_pt.C("<DD jobid>", "<MB jobid>")'
+// With jackknife errors:  root -l -b -q 'plot/plot_rho_vs_jet_pt.C("<DD jobid>", "<MB jobid>", true)'
 
 #include <iostream>
 #include <string>
@@ -24,7 +24,7 @@
 #include <TSystem.h>
 
 const std::string BASE = "/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/";
-const std::vector<double> PT_BINS = {20, 30, 40, 60, 80, 100};
+const std::vector<double> PT_BINS = {20, 30, 40, 60, 100};
 const int N_MERGE_LOW = 2; // the first bins of the rho shape plot are drawn as one (few entries)
 const int NC = 10; // 1% centrality bins, 0-10%
 
@@ -318,26 +318,26 @@ TH1D *DrawnRhoHist(const char *name, const std::vector<double> &p, const std::ve
     return h;
 }
 
-void plot_rho_vs_jet_pt(std::string data_job, std::string emb_job, bool jackknife = false)
+void plot_rho_vs_jet_pt(std::string data_job, std::string mb_job, bool jackknife = false)
 {
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0); gStyle->SetPalette(kBird);
     gStyle->SetPadTickX(1); gStyle->SetPadTickY(1); gStyle->SetLegendBorderSize(0);
 
-    Sample data, emb;
-    if (!Load(data, data_job, "sub_pT_rho_cent", jackknife) || !Load(emb, emb_job, "sub_pT_rho_cent_matched", jackknife))
+    Sample data, mb;
+    if (!Load(data, data_job, "sub_pT_rho_cent", jackknife) || !Load(mb, mb_job, "sub_pT_rho_cent", jackknife))
     {
         return;
     }
-    const Cube &D = data.c, &E = emb.c;
-    TAxis *ax = data.ax, *axE = emb.ax;
-    TH2 *h2D = data.h2, *h2E = emb.h2;
+    const Cube &D = data.c, &E = mb.c;
+    TAxis *ax = data.ax, *axE = mb.ax;
+    TH2 *h2D = data.h2, *h2E = mb.h2;
     std::cout << "Errors: " << (jackknife ? "jackknife" : "independent, sqrt(sum w^2)") << std::endl;
     std::cout << "rho axis: " << ax->GetNbins() << " bins, " << ax->GetXmin() << "-" << ax->GetXmax() << " GeV" << std::endl;
 
     int np = PT_BINS.size() - 1;
     TGraphErrors *gD = new TGraphErrors(), *gR = new TGraphErrors(), *gE = new TGraphErrors(), *gDiff = new TGraphErrors();
     TCanvas *cs = new TCanvas("cs", "", 1300, 800); cs->Divide(3, 2, 0.001, 0.001);
-    printf("%-9s %9s | %-13s %-13s %-13s | %-13s | %6s %6s\n", "pT (GeV)", "N data", "data", "emb", "emb rewt", "data-emb", "RMS d", "RMS e");
+    printf("%-9s %9s | %-13s %-13s %-13s | %-13s | %6s %6s\n", "pT (GeV)", "N DD", "DD", "MB", "MB rewt", "DD-MB", "RMS DD", "RMS MB");
     for (int i = 0; i < np; i++)
     {
         double md, wd, me, we, mr, wr;
@@ -347,8 +347,8 @@ void plot_rho_vs_jet_pt(std::string data_job, std::string emb_job, bool jackknif
         std::vector<double> err_d, err_e, err_r;
         double ed, ee, er, n = 0;
         GetErr(data, i, {}, jackknife, err_d, ed);
-        GetErr(emb, i, {}, jackknife, err_e, ee);
-        GetErr(emb, i, frac, jackknife, err_r, er);
+        GetErr(mb, i, {}, jackknife, err_e, ee);
+        GetErr(mb, i, frac, jackknife, err_r, er);
         for (int ic = 0; ic < NC; ic++) n += Sum(D[i][ic]);
         printf("%3.0f-%-5.0f %9.0f | %5.2f +- %4.2f %5.2f +- %4.2f %5.2f +- %4.2f | %5.2f +- %4.2f | %6.2f %6.2f\n", PT_BINS[i], PT_BINS[i + 1], n,
                md, ed, me, ee, mr, er, md - me, std::sqrt(ed * ed + ee * ee), wd, we);
@@ -361,7 +361,7 @@ void plot_rho_vs_jet_pt(std::string data_job, std::string emb_job, bool jackknif
         // rho shape in this pT bin
         TH1D *hd = DrawnRhoHist(Form("hd%d", i), pd, err_d, *ax);
         TH1D *hr = DrawnRhoHist(Form("hr%d", i), pr, err_r, *axE);
-        TH1D *he = DrawnRhoHist(Form("he%d", i), pe, err_e, *axE); // embedding, default (no centrality reweighting)
+        TH1D *he = DrawnRhoHist(Form("he%d", i), pe, err_e, *axE); // MB, default (no centrality reweighting)
         cs->cd(i + 1);
         // gPad->SetLogy();
         gPad->SetLeftMargin(0.12);
@@ -384,10 +384,10 @@ void plot_rho_vs_jet_pt(std::string data_job, std::string emb_job, bool jackknif
     TLegend *ls = new TLegend(0.05, 0.5, 0.95, 0.8);
     ls->SetTextSize(0.06);
     ls->AddEntry(gPad->GetCanvas()->GetPad(1)->GetPrimitive("hd0"), "OO derived data, 0#minus10%", "l");
-    ls->AddEntry(gPad->GetCanvas()->GetPad(1)->GetPrimitive("he0"), "pp + OO MB, 0#minus10%", "l");
-    ls->AddEntry(gPad->GetCanvas()->GetPad(1)->GetPrimitive("hr0"), "pp + OO MB, reweighted", "l");
+    ls->AddEntry(gPad->GetCanvas()->GetPad(1)->GetPrimitive("he0"), "OO MB data, 0#minus10%", "l");
+    ls->AddEntry(gPad->GetCanvas()->GetPad(1)->GetPrimitive("hr0"), "OO MB data, reweighted", "l");
     ls->Draw();
-    std::string tag = data_job + "_vs_" + emb_job + (jackknife ? "_jackknife" : "") + ".png";
+    std::string tag = data_job + "_vs_" + mb_job + (jackknife ? "_jackknife" : "") + ".png";
     cs->SaveAs(("output/rho_shape_jet_pt_" + tag).c_str());
 
     TCanvas *cm = new TCanvas("cm", "", 800, 800);
@@ -401,10 +401,10 @@ void plot_rho_vs_jet_pt(std::string data_job, std::string emb_job, bool jackknif
     gE->SetMarkerColor(kRed + 1); gE->SetLineColor(kRed + 1); gR->SetMarkerColor(kRed + 1); gR->SetLineColor(kRed + 1);
     gD->Draw("P same"); gE->Draw("P same"); gR->Draw("P same");
     TLegend *l = new TLegend(0.16, 0.68, 0.7, 0.88);
-    l->AddEntry(gD, "triggered data, 0#minus10%", "pl"); l->AddEntry(gE, "embedding", "pl"); l->AddEntry(gR, "embedding, centrality reweighted", "pl");
+    l->AddEntry(gD, "OO derived data, 0#minus10%", "pl"); l->AddEntry(gE, "OO MB data, 0#minus10%", "pl"); l->AddEntry(gR, "OO MB data, centrality reweighted", "pl");
     l->Draw();
     p2->cd();
-    TH1 *fr2 = p2->DrawFrame(PT_BINS.front(), -1.5, PT_BINS.back(), 1.5, ";#it{p}_{T}^{sub} (GeV);data #minus embedding");
+    TH1 *fr2 = p2->DrawFrame(PT_BINS.front(), -1.5, PT_BINS.back(), 1.5, ";#it{p}_{T}^{sub} (GeV);DD #minus MB");
     fr2->GetXaxis()->SetTitleSize(0.1); fr2->GetXaxis()->SetLabelSize(0.08); fr2->GetYaxis()->SetTitleSize(0.08); fr2->GetYaxis()->SetTitleOffset(0.7); fr2->GetYaxis()->SetLabelSize(0.08);
     TLine z; z.SetLineStyle(2); z.DrawLine(PT_BINS.front(), 0, PT_BINS.back(), 0);
     gDiff->SetMarkerStyle(20); gDiff->Draw("P same");
@@ -412,7 +412,7 @@ void plot_rho_vs_jet_pt(std::string data_job, std::string emb_job, bool jackknif
 
     // 2D: each pT column normalized to 1
     TCanvas *c2 = new TCanvas("c2", "", 1400, 600); c2->Divide(2, 1);
-    TH2 *hh[2] = {h2D, h2E}; const char *lab[2] = {"triggered data, 0#minus10%", "embedding, matched, 0#minus10%"};
+    TH2 *hh[2] = {h2D, h2E}; const char *lab[2] = {"OO derived data, 0#minus10%", "OO MB data, 0#minus10%"};
     for (int j = 0; j < 2; j++)
     {
         TH2 *h = hh[j];

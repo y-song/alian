@@ -1,6 +1,5 @@
 # Configuration for analysis/test/embed_cs.py, thermal closure test: toy thermal background instead of OO data.
-# File 1: pp Run3 MC; no file 2. Everything except the thermal block, oo.selections, the vertex matching / reuse
-# settings and the extra histograms must stay identical to embed_cs.yaml.
+# File 1: pp Run3 MC; no file 2.
 pp:
   pTHat_min: 5.0
   # single pp events dropped by hand (after vz pairing), matched on run_number, ptHat and vtx_z.
@@ -21,24 +20,16 @@ pp:
 
 thermal:
   seed: 20261227 # combined with the pp file name and --half, see thermal_generator.py
-  # N of selected tracks and centrality: OO MB, data.py job 63980255 (sel8Full, CBT, globalTrack, pT > 0.15 GeV)
   ntrack_file: /global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/63980255/AnalysisResultsFinal.root
-  ntrack_hist: cent_ntrack
   cent_min: 0.
   cent_max: 10.
   pt_min: 0.150
   eta_max: 0.9
   pt:
-    # blast wave fitted to track_pT of the same data.py job in 0.15-2 GeV, agrees within ~1% there and falls below
-    # the data above ~2.5 GeV. Only a parametrization, the values change a lot with the fit range.
     function: blast_wave # formula in thermal_generator.py
     T: 0.0780 # GeV
     beta_s: 0.9627
     n: 0.833
-    # job 64041520 used pT^(alpha - 1) exp(-pT / beta) instead, beta matching <pT> = 0.695 GeV of the same tracks:
-    # function: gamma
-    # alpha: 2.
-    # beta: 0.325 # GeV
 
 oo: # applied to the thermal tracks and the combined jets
   selections:
@@ -73,11 +64,12 @@ analysis:
   perpcone_R: 0.4
   mc_fraction_threshold: 0.5
   prong_match_threshold: 0.5 # pp subjet is matched to a CS subjet if > this fraction of its pT is found there
-  fill_pseudo_data: true # sub_pTg and h3_data_eec_*: all CS jets, not only matched ones
   z_cut: 0.2
-  do_perpcone: true # perp-cone EEC terms
-  do_prong_matching: true # combined_matched_prong_match
-  fill_response: true # 3D subjet EEC response (h3_*, response_roounfold_*), needs track_mcid / truth_mcid in the pp tree
+  do_perpcone: true
+  fill_pseudo_data: true
+  fill_combined_jet_cutflow: false
+  fill_response: true # 3D subjet EEC response
+  fill_prong_matching: true
 
 output:
   bins:
@@ -89,7 +81,7 @@ output:
     centrality: ['lin',   0, 100, 100]
     cent_0_10:  ['lin',   0,  10,  10]
     ntrack:     ['lin',   0, 500, 500]
-    track_pT:   ['lin',   0,  30, 450]
+    track_pT:   ['lin',   0,  30, 600]
     dR:         ['lin',   0, 1.0, 100]
     RL:         ['log', 1.0e-4, 1.0, 48]
     ghost_dR:   ['lin',   0, 0.2, 80]
@@ -218,10 +210,6 @@ output:
 
     sub_pTg_matched: [1, "sub_pTg_matched",
       "Subtracted groomed matched combined jet pT;#it{p}_{T,g}^{sub} (GeV);jet count",
-      jet_pT]
-
-    sub_pTg_matched_to_ungroomed_only: [1, "sub_pTg_matched_to_ungroomed_only",
-      "Subtracted groomed combined jet pT, matched, SD on the combined jet only;#it{p}_{T,g}^{sub} (GeV);jet count",
       jet_pT]
 
     # --- pp EEC and groomed radius ---

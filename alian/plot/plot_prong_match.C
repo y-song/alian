@@ -199,7 +199,7 @@ void plot_prong_match(std::string file_name, std::string pt_min, std::string pt_
     std::cout << "  subleading purity (0+2+4): " << (n_cat[0] + n_cat[2] + n_cat[4]) / ntot << std::endl;
 
     std::string outbase = "/global/cfs/cdirs/alice/youqi/alian/alian/output/prong_match_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name;
-    std::string ptbin = pt_min + " < #it{p}_{T,g}^{sub} < " + pt_max + " GeV/#it{c}";
+    std::string ptbin = "#it{p}_{T,g}^{sub} > " + pt_min + " GeV/#it{c}"; // pt_min + " < #it{p}_{T,g}^{sub} < " + pt_max + " GeV/#it{c}";
 
     // axis ranges as in Fig. 41: log y from 1e-3 to 10, pT,det from 0 to 150
     {
@@ -207,7 +207,7 @@ void plot_prong_match(std::string file_name, std::string pt_min, std::string pt_
         ProcessCanvas(c);
         c->SetRightMargin(0.36);
         c->cd();
-        gPad->SetLogy();
+        // gPad->SetLogy();
 
         TLegend *l_info = new TLegend(0.17, 0.70, 0.62, 0.88);
         addLegendInfo(l_info, jetR_str, plot_text);
@@ -225,7 +225,7 @@ void plot_prong_match(std::string file_name, std::string pt_min, std::string pt_
             FormatHist(h1, cats[icat].color, 1);
             h1->SetMarkerSize(0);
             h1->GetXaxis()->SetRangeUser(0, 150);
-            h1->GetYaxis()->SetRangeUser(1e-3, 10);
+            h1->GetYaxis()->SetRangeUser(0, 1.5);
             h1->GetXaxis()->SetTitle("#it{p}_{T,g}^{pp det} (GeV/#it{c})");
             h1->GetYaxis()->SetTitle("Fraction of matched jets");
             h1->SetTitle("Subjet prong matching");

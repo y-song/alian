@@ -63,8 +63,10 @@ analysis:
   oo_reuse: 5 # max times each OO event is used, each time with a different pp event; if > 1, histogram errors are too small
   z_cut: 0.2
   do_perpcone: true # perp-cone EEC terms
-  do_prong_matching: true # combined_matched_prong_match
+  fill_pseudo_data: false
+  fill_combined_jet_cutflow: true # combined_sub_cutflow, candidate_dR
   fill_response: true # 3D subjet EEC response (h3_*, response_roounfold_*), needs track_mcid / truth_mcid in the pp tree
+  fill_prong_matching: true # combined_matched_prong_match
 
 output:
   bins:
@@ -200,10 +202,6 @@ output:
 
     sub_pTg_matched: [1, "sub_pTg_matched",
       "Subtracted groomed matched combined jet pT;#it{p}_{T,g}^{sub} (GeV);jet count",
-      jet_pT]
-
-    sub_pTg_matched_to_ungroomed_only: [1, "sub_pTg_matched_to_ungroomed_only",
-      "Subtracted groomed combined jet pT, matched, SD on the combined jet only;#it{p}_{T,g}^{sub} (GeV);jet count",
       jet_pT]
 
     # --- pp EEC and groomed radius ---

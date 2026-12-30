@@ -42,7 +42,7 @@ analysis:
 output:
   bins:
     jet_pT:       ['lin', -40, 200, 120]
-    track_pT:     ['lin',   0,  30, 450]
+    track_pT:     ['lin',   0,  30, 600]
     centrality:   ['lin',   0, 100, 100]
     cent_0_10:    ['lin',   0,  10,  10]
     multiplicity: ['lin',   0, 5000, 5000]

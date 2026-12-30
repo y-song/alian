@@ -101,14 +101,14 @@ void check_bump_fraction(vector<TH1D *> hists, vector<string> labels, double xcu
     {
         ymin = pow(10, ymin);
         ymax = pow(10, ymax);
-    }
-    for (double x : {-xcut, xcut})
-    {
-        TLine *line = new TLine(x, ymin, x, ymax);
-        line->SetLineStyle(3);
-        line->SetLineWidth(1);
-        line->SetLineColor(kBlack);
-        line->Draw("same");
+        for (double x : {-xcut, xcut})
+        {
+            TLine *line = new TLine(x, ymin, x, ymax);
+            line->SetLineStyle(3);
+            line->SetLineWidth(1);
+            line->SetLineColor(kBlack);
+            line->Draw("same");
+        }
     }
 
     // fraction of area outside [-xcut, xcut] over the whole range
@@ -194,13 +194,13 @@ void plot_dpt(string jobID)
     TCanvas *c1 = new TCanvas();
     c1->SetCanvasSize(700, 500);
     c1->cd();
-    gPad->SetLogy();
+    // gPad->SetLogy();
 
     TLegend *leg1 = new TLegend(0.16, 0.40, 0.4662155, 0.88, "");
     addLegendInfo(leg1, "", "", jetRPoint);
     h1_proj->GetXaxis()->SetTitle("#deltap_{T} = p_{T}^{combined sub} #minus p_{T}^{pp} [GeV]");
     h1_proj->GetXaxis()->SetRangeUser(-40, 40);
-    h1_proj->GetYaxis()->SetRangeUser(0.0001, 1.0);
+    h1_proj->GetYaxis()->SetRangeUser(0., 0.25);
     FormatHist(leg1, h1_proj, "20 < #it{p}_{T}^{pp} < 40 GeV", kGreen+2);
     addStatsEntry(leg1, means[0], sigmas[0]);
     FormatHist(leg1, h2_proj, "40 < #it{p}_{T}^{pp} < 60 GeV", kRed+2);
@@ -223,13 +223,13 @@ void plot_dpt(string jobID)
     TCanvas *c2 = new TCanvas();
     c2->SetCanvasSize(700, 500);
     c2->cd();
-    gPad->SetLogy();
+    // gPad->SetLogy();
     
     TLegend *leg2 = new TLegend(0.16, 0.40, 0.4662155, 0.88, "");
     addLegendInfo(leg2, "", "", jetRPoint);
     h4_proj->GetXaxis()->SetTitle("#deltap_{T} = p_{T}^{combined sub} #minus p_{T}^{pp} [GeV]");
     h4_proj->GetXaxis()->SetRangeUser(-40, 40);
-    h4_proj->GetYaxis()->SetRangeUser(0.0001, 1.0);
+    h4_proj->GetYaxis()->SetRangeUser(0, 0.25);
     FormatHist(leg2, h4_proj, "20 < #it{p}_{T}^{combined sub} < 40 GeV", kGreen+2);
     addStatsEntry(leg2, means[3], sigmas[3]);
     FormatHist(leg2, h5_proj, "40 < #it{p}_{T}^{combined sub} < 60 GeV", kRed+2);

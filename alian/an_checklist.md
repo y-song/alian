@@ -7,7 +7,7 @@ is done, note the job ID and where the result is (plot, notebook).
 
 - **EECs before background subtraction** (added 2026-12-21)
   - Today data.py and embed_cs.py save EECs only for CS jets: jets, subjets and pT,g
-    come from CS, while pair weights use the raw track pTs (`_raw_jet`).
+    come from CS, while pair weights use the raw track pTs (`raw_jet`).
   - Nothing is saved for the unsubtracted jets except `presub_{pT,eta,phi}` in data.py.
   - Add EECs of the unsubtracted jets, binned in raw jet pT (e.g. `presub_eec_*`), to
     show the distributions before and after subtraction.
