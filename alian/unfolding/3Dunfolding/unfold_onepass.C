@@ -12,8 +12,14 @@
 #include <RooUnfoldBayes.h>
 #include <RooUnfoldResponse.h>
 // location: /home/youqi/yasp/software/bundle/hepbase/roounfold/default/include/RooUnfoldBayes.h
-// example usage (no truncation): root -l 'unfolding/3Dunfolding/unfold_onepass.C("2067369","2067402",3,true)'
-// with det pT,g > 40 truncation: root -l 'unfolding/3Dunfolding/unfold_onepass.C("2067369","2067402",3,true,40,true)'
+// example usage (no truncation): root -l 'unfold_onepass.C("2067369","2067402",3)'
+// with det pT,g > 40 truncation: root -l 'unfold_onepass.C("2067369","2067402",3,false,false,40,true)'
+// trivial closure (same MC for response and pseudo-data): root -l 'unfold_onepass.C("2067995","2067995",3,true)'
+// thermal closure (response from half 0, pseudo-data from half 1): root -l 'unfold_onepass.C("64058288","64058288",3,true,true)'
+
+// Perlmutter paths (Hiccup: /rstorage/youqi and /home/youqi/alian/alian/output)
+static const char* IN_DIR = "/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi";
+static const char* OUT_DIR = "/global/cfs/cdirs/alice/youqi/alian/alian/output";
 
 // Number of det pT,g bins (x axis) below det_min. det_min must be a bin edge; returns -1 if not.
 static int n_det_bins_below(const TAxis* ax, double det_min)
@@ -222,25 +228,55 @@ static std::vector<TH1*> bayes_all_iterations(RooUnfoldResponse* response, const
     return results;
 }
 
-// purity_with_oo: true = matched / (all + oo), removes OO pairs; false = matched / all.
+// Same as unfold.C, but all iterations are done in one pass (bayes_all_iterations).
+// Pair purity = reco_matched / (reco_all + reco_oo): it also removes the pairs with an OO track.
+// closure_test: true = data_file_name is an embedding job. Its det pairs (reco_all + reco_oo) replace the data,
+// and two truths are saved to compare with:
+//   h3_pseudodata_eec_matched_truth_<obj>    all gen pairs in matched jets: compare with Bayesian_Unfolded_<obj>_iter<i>
+//   h3_pseudodata_eec_all_truth_<obj>  all gen pairs in all gen jets: compare after also dividing the unfolded pairs
+//                                    by Htruth / h3_gen_all of the response job (done in the notebook, as for data)
+// thermal_closure_test: true = the pseudo-data are the det pairs of ALL combined jets, matched or not (h3_data_eec), from half 1,
+// and the response and purity come from half 0. Needs closure_test = true.
 // det_min: lower det pT,g edge (a bin edge); matched pairs below it become misses. Match unfold1D.C.
 // truncate: true = drop the det pT,g bins below det_min from both the data and the response (their
 // matched pairs become misses); false = no det pT,g truncation, det_min is ignored.
-void unfold_onepass(std::string rm_file_name, std::string data_file_name, int iter = 3, bool purity_with_oo = true, double det_min = 20, bool truncate = false)
+void unfold_onepass(std::string rm_file_name, std::string data_file_name, int iter = 3, bool closure_test = false, bool thermal_closure_test = false, double det_min = 20, bool truncate = false)
 {
+    if (thermal_closure_test && !closure_test)
+    {
+        std::cerr << "incompatible flags: thermal_closure_test needs closure_test = true" << std::endl;
+        return;
+    }
+    
+    const char* rm_part = thermal_closure_test ? "Half0" : "Final";
+    const char* data_part = thermal_closure_test ? "Half1" : "Final";
+
     TH1::SetDefaultSumw2(true);
 
     // errors: kCovariance equivalent, see bayes_all_iterations
 
     // --- response matrix ---
-    TFile* f = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", rm_file_name.c_str()));
+    TFile* f = new TFile(TString::Format("%s/%s/AnalysisResults%s.root", IN_DIR, rm_file_name.c_str(), rm_part));
 
     // --- data ---
-    TFile* f_data = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", data_file_name.c_str()));
+    TFile* f_data = new TFile(TString::Format("%s/%s/AnalysisResults%s.root", IN_DIR, data_file_name.c_str(), data_part));
 
     // --- output ---
-    TString trunc_tag = truncate ? TString::Format("det%g", det_min) : TString("noTrunc");
-    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/unfold3D_test_onepass_%s_%s_rm%s.root", trunc_tag.Data(), purity_with_oo ? "withOO" : "detOnly", rm_file_name.c_str()), "RECREATE");
+    TString trunc_tag = truncate ? TString::Format("_det%g", det_min) : TString("");
+    TString out_name;
+    if (thermal_closure_test)
+    {
+        out_name = TString::Format("unfold3D_onepass_thermal_closure_test%s_rm%s_pseudo%s.root", trunc_tag.Data(), rm_file_name.c_str(), data_file_name.c_str());
+    }
+    else if (closure_test)
+    {
+        out_name = TString::Format("unfold3D_onepass_trivial_closure_test%s_rm%s_pseudo%s.root", trunc_tag.Data(), rm_file_name.c_str(), data_file_name.c_str());
+    }
+    else
+    {
+        out_name = TString::Format("unfold3D_onepass%s_rm%s.root", trunc_tag.Data(), rm_file_name.c_str());
+    }
+    TFile* fout = new TFile(TString::Format("%s/%s", OUT_DIR, out_name.Data()), "RECREATE");
 
     std::vector<std::string> objects = {"aa", "ab", "bb"};
 
@@ -251,35 +287,66 @@ void unfold_onepass(std::string rm_file_name, std::string data_file_name, int it
         std::cout << "=== processing " << obj << " ===" << std::endl;
         fout->cd();
 
-        TH3D* h3_data = (TH3D*) f_data->Get(TString::Format("h3_data_eec_%s", o));
+        TString h3_data_name;
+        if (thermal_closure_test)
+        {
+            h3_data_name = "h3_data_eec_%s";
+        }
+        else if (closure_test)
+        {
+            h3_data_name = "h3_reco_all_eec_%s";
+        }
+        else
+        {
+            h3_data_name = "h3_data_eec_%s";
+        }
+        h3_data_name = TString::Format(h3_data_name.Data(), o);
+        TH3D* h3_data = (TH3D*) f_data->Get(h3_data_name);
         if (!h3_data)
         {
-            std::cerr << "Error: h3_data_eec_" << o << " not found in " << f_data->GetName() << std::endl;
+            std::cerr << "Error: " << h3_data_name << " not found in " << f_data->GetName() << std::endl;
             return;
         }
-        h3_data = (TH3D*) h3_data->Clone(TString::Format("h3_data_eec_corrected_%s", o));
+        h3_data = (TH3D*) h3_data->Clone(TString::Format(closure_test ? "h3_pseudodata_eec_%s_corrected" : "h3_data_eec_%s_corrected", o));
+        
+        TH3D* h3_pseudo_oo = nullptr;
+        TH3* h3_data_matched_truth = nullptr;
+        TH3* h3_data_all_truth = nullptr;
+        if (closure_test)
+        {
+            h3_pseudo_oo = (TH3D*) f_data->Get(TString::Format("h3_reco_oo_eec_%s", o)); // all reco pairs with at least one OO track
+            h3_data_all_truth = (TH3D*) f_data->Get(TString::Format("h3_gen_all_eec_%s", o));
+            RooUnfoldResponse* response_pseudo = (RooUnfoldResponse*) f_data->Get(TString::Format("response_roounfold_eec_%s", o));
+            if (!h3_pseudo_oo || !response_pseudo || !h3_data_all_truth)
+            {
+                std::cerr << "Error: h3_reco_oo_eec_" << o << ", response_roounfold_eec_" << o << " or h3_gen_all_eec_" << o << " not found in " << f_data->GetName() << std::endl;
+                return;
+            }
+            if (!thermal_closure_test)
+            {
+                h3_data->Add(h3_pseudo_oo); // all reco pairs in matched jets
+            }
+            h3_data_matched_truth = (TH3*) response_pseudo->Htruth()->Clone(TString::Format("h3_pseudodata_eec_matched_truth_%s", o)); // all gen pairs in matched jets
+            h3_data_all_truth = (TH3*) h3_data_all_truth->Clone(TString::Format("h3_pseudodata_eec_all_truth_%s", o)); // all gen pairs in all gen jets
+        }
 
         // pair purity correction
         TH3D* purity = nullptr;
         TH3D* h3_reco_matched = (TH3D*) f->Get(TString::Format("h3_reco_matched_eec_%s", o));
-        TH3D* h3_reco_all = (TH3D*) f->Get(TString::Format("h3_reco_all_eec_%s", o));
+        TH3D* h3_reco_all = (TH3D*) f->Get(TString::Format("h3_reco_all_eec_%s", o)); // all reco pairs from pp-pp only
         if (!h3_reco_matched || !h3_reco_all)
         {
             std::cerr << "Error: h3_reco_matched_eec_" << o << " or h3_reco_all_eec_" << o << " not found in " << f->GetName() << std::endl;
             return;
         }
-        // denominator: all det pairs incl. OO (old definition) or pp-pp pairs only (detector-only)
         TH3D* h3_purity_den = (TH3D*) h3_reco_all->Clone(TString::Format("purity_den_%s", o));
         TH3D* h3_reco_oo = (TH3D*) f->Get(TString::Format("h3_reco_oo_eec_%s", o));
-        if (purity_with_oo && h3_reco_oo)
+        if (!h3_reco_oo)
         {
-            h3_purity_den->Add(h3_reco_oo);
-        }
-        else if (!purity_with_oo && !h3_reco_oo)
-        {
-            std::cerr << "Error: purity_with_oo = false needs h3_reco_oo_eec_" << o << " (jobs before the reco_oo split have OO pairs in reco_all)" << std::endl;
+            std::cerr << "Error: h3_reco_oo_eec_" << o << " not found in " << f->GetName() << std::endl;
             return;
         }
+        h3_purity_den->Add(h3_reco_oo); // all reco pairs in matched jets
         purity = (TH3D*) h3_reco_matched->Clone(TString::Format("purity_%s", o));
         purity->Divide(h3_reco_matched, h3_purity_den, 1, 1, "B"); // (reco_matched / denominator)
         h3_data->Multiply(purity);
@@ -319,6 +386,11 @@ void unfold_onepass(std::string rm_file_name, std::string data_file_name, int it
 
         purity->Write();
         h3_data->Write();
+        if (closure_test)
+        {
+            h3_data_matched_truth->Write();
+            h3_data_all_truth->Write();
+        }
     }
 
     fout->Close();

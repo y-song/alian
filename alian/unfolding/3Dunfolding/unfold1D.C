@@ -11,7 +11,12 @@
 #include <RooUnfoldResponse.h>
 // location: /home/youqi/yasp/software/bundle/hepbase/roounfold/default/include/RooUnfoldBayes.h
 // example usage: root -l 'unfold1D.C("2067369","2067402")' // drop tracks completely removed by CS
-// trivial closure (same MC for response and pseudo-data): root -l 'unfold1D.C("2067995","2067995",3,true)'
+// trivial closure (same MC for response and pseudo-data): root -l 'unfold1D.C("2067995","2067995",5,true)'
+// thermal closure (response from half 0, pseudo-data from half 1): root -l 'unfold1D.C("64058288","64058288",5,true,true)'
+
+// Perlmutter paths (Hiccup: /rstorage/youqi and /home/youqi/alian/alian/output)
+static const char* IN_DIR = "/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi";
+static const char* OUT_DIR = "/global/cfs/cdirs/alice/youqi/alian/alian/output";
 
 // Warn about target edges that are not edges of the source axis: the source bin
 // straddling such an edge goes entirely to the target bin containing its centre.
@@ -50,21 +55,28 @@ static TH1D* rebin_1d(const TH1* src, const std::vector<double>& edges, const ch
     return h;
 }
 
-// closure_test: true = data_file_name is an embedding job. Its matched combined jets replace the data, and its
-// truth is saved to compare with:
-//   Baysian_Unfolded1Diter<i>_no_eff_corr  vs  h1_pseudodata_matched_truth_pTg  (gen jets matched to a combined jet)
-//   Baysian_Unfolded1Diter<i>              vs  h1_pseudodata_all_truth_pTg  (all gen jets)
-void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5, bool closure_test = false)
+// closure_test: true = data_file_name is an embedding job. Its matched combined jets replace the data
+// thermal_closure_test: true = the pseudo-data are ALL combined jets, matched or not, from half 1, and the response and efficiency come from half 0.
+void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5, bool closure_test = false, bool thermal_closure_test = false)
 {
+    if (thermal_closure_test && !closure_test)
+    {
+        std::cerr << "incompatible flags: thermal_closure_test needs closure_test = true" << std::endl;
+        return;
+    }
+    
+    const char* rm_part = thermal_closure_test ? "Half0" : "Final";
+    const char* data_part = thermal_closure_test ? "Half1" : "Final";
+
     TH1::SetDefaultSumw2(true); // covers both 1D and 3D histogram since TH2 inherits from TH1
     const std::vector<double> det_edges = {20, 40, 60, 80, 100, 120, 150};
     const std::vector<double> gen_edges = {5, 10, 20, 40, 60, 80, 100, 120, 150, 200, 500}; // gen pT,g >= pt_min_pp_jet = 5 GeV in embed_cs.py, so the source bin [4, 6) only holds 5-6 GeV entries and the "gen edge 5" warning below is harmless.
 
     // Error treatment for unfolding
     RooUnfold::ErrorTreatment errorTreatment = RooUnfold::kCovariance;
-    
-    // --- response matrix ---
-    TFile* f = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", rm_file_name.c_str()));
+
+    // --- input response matrix ---
+    TFile* f = new TFile(TString::Format("%s/%s/AnalysisResults%s.root", IN_DIR, rm_file_name.c_str(), rm_part));
     TH2* h2_gen_det_src = (TH2*) f->Get("sub_pTg_pp_gen_pTg_matched");
     if (!h2_gen_det_src)
     {
@@ -104,9 +116,13 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
     TH1D* h1_gen = h2_resp->ProjectionY("h1_gen_pTg");
     RooUnfoldResponse* response1D = new RooUnfoldResponse(h1_det, h1_gen, h2_resp, "response1D_pTg", "1D pTg response");
 
-    // --- data ---
-    TFile* f_data = new TFile(TString::Format("/rstorage/youqi/%s/AnalysisResultsFinal.root", data_file_name.c_str()));
-    TString data_name = closure_test ? "sub_pTg_matched" : "sub_pTg";
+    // --- input data ---
+    TFile* f_data = new TFile(TString::Format("%s/%s/AnalysisResults%s.root", IN_DIR, data_file_name.c_str(), data_part));
+    TString data_name = "sub_pTg";
+    if (closure_test && !thermal_closure_test)
+    {
+        data_name = "sub_pTg_matched";
+    }
     TH1* h1_data_src = (TH1*) f_data->Get(data_name);
     if (!h1_data_src)
     {
@@ -142,9 +158,22 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
     TH1D* efficiency = (TH1D*) h1_gen->Clone("efficiency");
     efficiency->Divide(h1_gen, h1_gen_all, 1, 1, "B");
 
-    TString out_name = closure_test ? TString::Format("unfold1D_closure_test_rm%s_pseudo%s.root", rm_file_name.c_str(), data_file_name.c_str())
-                                    : TString::Format("unfold1D_det20_w_eff_corr_%s_%s.root", rm_file_name.c_str(), data_file_name.c_str());
-    TFile* fout = new TFile(TString::Format("/home/youqi/alian/alian/output/%s", out_name.Data()), "RECREATE");
+    // --- output ---
+    TString out_name;
+    if (thermal_closure_test)
+    {
+        out_name = "unfold1D_thermal_closure_test_rm%s_pseudo%s.root";
+    }
+    else if (closure_test)
+    {
+        out_name = "unfold1D_trivial_closure_test_rm%s_pseudo%s.root";
+    }
+    else
+    {
+        out_name = "unfold1D_det20_w_eff_corr_%s_%s.root";
+    }
+    out_name = TString::Format(out_name.Data(), rm_file_name.c_str(), data_file_name.c_str());
+    TFile* fout = new TFile(TString::Format("%s/%s", OUT_DIR, out_name.Data()), "RECREATE");
 
     for (int i = 1; i <= iter; ++i)
     {
@@ -154,17 +183,14 @@ void unfold1D(std::string rm_file_name, std::string data_file_name, int iter = 5
 
         // Clone and name histograms
         TH1* htempUnf1D = (TH1*)hunf1D->Clone(TString::Format("Baysian_Unfolded1Diter%d", i));
-
-        if (closure_test)
-        {
-            htempUnf1D->Write(TString::Format("Baysian_Unfolded1Diter%d_no_eff_corr", i));
-        }
+        TH1* htempUnf1DNoEffCorr = (TH1*)hunf1D->Clone(TString::Format("Baysian_Unfolded1Diter%d_no_eff_corr", i));
 
         // efficiency correction done here
         htempUnf1D->Divide(efficiency);   // final, efficiency-corrected
 
         // Write histograms to output file
         htempUnf1D->Write();
+        htempUnf1DNoEffCorr->Write();
     }
 
     // Make TH2Ds out of response matricies, add to output file
