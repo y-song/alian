@@ -35,7 +35,7 @@ from alian.analysis.base import (
 )
 from alian.analysis.base.bkg_estimator import BkgEstimator
 from alian.analysis.base.csubtractor import CEventSubtractor
-from alian.analysis.base.eec_utils import SubjetEECMixin
+from alian.analysis.base.eec_utils import SubjetEECMixin, ASSIGN_A, ASSIGN_B, ASSIGN_NONE
 from alian.analysis.base.output import Output
 from alian.analysis.base.selector import TrackSelector
 from alian.analysis.base.event import Event, get_selected_tracks, get_selected_particles
@@ -105,6 +105,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
         self.oo_reuse = getattr(self, 'oo_reuse', 1)
         self.pairs_per_pass = []  # pairs made in each pass over the OO file, before the veto
         self.fill_pseudo_data = getattr(self, 'fill_pseudo_data', False)
+        self.fill_combined_eec_vs_gen_pt = getattr(self, 'fill_combined_eec_vs_gen_pt', False)
 
         # --- signal source (file 1) ---
         pp_cfg = self.cfg.get('pp', {})
@@ -184,7 +185,7 @@ class EmbeddingAnalysis(SubjetEECMixin):
             h3_gen = self.hists['h3_gen_matched_eec_aa']
             self.gen_range = [(ax.GetXmin(), ax.GetXmax()) for ax in (h3_gen.GetXaxis(), h3_gen.GetYaxis(), h3_gen.GetZaxis())]
         self.logger.info(f"Optional parts: do_perpcone={self.do_perpcone}, fill_prong_matching={self.fill_prong_matching}, "
-                         f"fill_response={self.fill_response}")
+                         f"fill_response={self.fill_response}, fill_combined_eec_vs_gen_pt={self.fill_combined_eec_vs_gen_pt}")
         self.logger.info("Embedding analysis initialized.")
 
     # -----------------------------------------------------------------------
@@ -498,7 +499,19 @@ class EmbeddingAnalysis(SubjetEECMixin):
             if self.fill_response:
                 self._fill_response(subjet_a_raw, subjet_b_raw, gj_pt, pp_gen_subjet_a, pp_gen_subjet_b, pp_gen_gj_pt, pp_ev, weight)
             if self.do_perpcone:
-                self.do_subjet_eec_perpcone(j, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, combined, "combined_matched", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
+                cones = self.perp_cones(j, combined)
+                self.do_subjet_eec_perpcone(cones, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, "combined_matched", ew_denom=gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
+                self._fill_ghost_assign(j, cones, subjet_a, subjet_b, "combined_matched", jet_pt_bin=gj_pt, event_weight=weight)
+
+            # --- diagonisis histograms ---
+            if self.fill_combined_eec_vs_gen_pt: # same jets and pairs as combined_matched_*, but binned in and normalized by the gen pT,g
+                self.do_subjet_eec(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched_genpt", ew_denom=pp_gen_gj_pt, jet_pt_bin=pp_gen_gj_pt, event_weight=weight, rg=delta_R(subjet_a, subjet_b))
+                self.do_subjet_eec_truth(j_raw, subjet_a_raw, subjet_b_raw, "combined_matched_genpt", ew_denom=pp_gen_gj_pt, jet_pt_bin=pp_gen_gj_pt, event_weight=weight)
+                if self.do_perpcone:
+                    self.do_subjet_eec_perpcone(cones, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, "combined_matched_genpt", ew_denom=pp_gen_gj_pt, jet_pt_bin=pp_gen_gj_pt, event_weight=weight)
+                    # perp cones without pp tracks (user_index >= 0), which the truth terms never count as background
+                    background = [p for p in combined if p.user_index() < 0]
+                    self.do_subjet_eec_perpcone(self.perp_cones(j, background), subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, "combined_matched_genpt", ew_denom=pp_gen_gj_pt, jet_pt_bin=pp_gen_gj_pt, event_weight=weight, suffix="_ppfree")
             if self.fill_prong_matching:
                 self._fill_prong_matching(pp_subjet_a, pp_subjet_b, subjet_a, subjet_b, "combined_matched", pp_jet_pt_bin=pp_gj_pt, jet_pt_bin=gj_pt, event_weight=weight)
 
@@ -584,6 +597,27 @@ class EmbeddingAnalysis(SubjetEECMixin):
             for g in gen_unmatched:
                 rl_g, w_g = self.pair_coords(g, gen_pt_g)
                 response.Miss(gen_pt_g, rl_g, w_g, weight)
+
+    def _fill_ghost_assign(self, jet, cones, subjet_a, subjet_b, prefix, *, jet_pt_bin, event_weight=1.0):
+        """
+        A/B assignment of the perp-cone particles by the closest ghost of the ungroomed CS jet, to
+        compare with the reclustering assignment ({prefix}_perp_assign[_rg], same particles). The EECs
+        do not use it. A particle whose closest ghost was groomed away counts as neither.
+          {prefix}_perp_assign_ghost     assignment category vs pT_g
+          {prefix}_perp_assign_rg_ghost  assignment category vs R_g
+        """
+        ghosts = [c for c in jet.constituents() if c.is_pure_ghost()]
+        # matched by (eta, phi): the Lund subjets are reclustered and do not keep cluster_hist_index
+        ghosts_a = {(c.eta(), c.phi()) for c in subjet_a.constituents() if c.is_pure_ghost()}
+        ghosts_b = {(c.eta(), c.phi()) for c in subjet_b.constituents() if c.is_pure_ghost()}
+        rg = delta_R(subjet_a, subjet_b)
+        for perp, *_ in cones:
+            for p in perp:
+                closest = min(ghosts, key=lambda g: delta_R(g, p))
+                position = (closest.eta(), closest.phi())
+                category = ASSIGN_A if position in ghosts_a else ASSIGN_B if position in ghosts_b else ASSIGN_NONE
+                self.hists[f'{prefix}_perp_assign_ghost'].Fill(jet_pt_bin, category, event_weight)
+                self.hists[f'{prefix}_perp_assign_rg_ghost'].Fill(rg, category, event_weight)
 
     def _fill_prong_matching(self, pp_subjet_a, pp_subjet_b, subjet_a, subjet_b, prefix, *, pp_jet_pt_bin, jet_pt_bin, event_weight=1.0):
         """

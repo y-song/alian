@@ -13,6 +13,9 @@
 #include <TLegend.h>
 #include <TLine.h>
 #include <TFile.h>
+
+#include "eec_ab_scale.h"
+
 // Perp-cone background subtraction closure for the matched combined subjet EECs
 // filled by analysis/test/embed_perpcone.py (combined_matched only).
 // For each of aa, bb, ab and their sum (aa + bb + 2ab = groomed EEC), draws
@@ -23,10 +26,11 @@
 // perp_suffix selects a variant of the subjet perp terms, e.g. "_fullpt" for
 // combined_matched_eec_xy_<term>_fullpt from embed_cs.py (perp A/B assignment by
 // reclustering with the raw perp pT). The suffix is appended to the output file
-// names, and sdjet is skipped (it has no such variant).
+// names, and sdjet is skipped if it has no such variant ("_ppfree" has one).
 // Example Usage:
 // root -l 'plot/plot_eec_perpcone.C("2013681", "40", "60", "OO")'
 // root -l 'plot/plot_eec_perpcone.C("2013681", "40", "60", "OO", "_fullpt")'
+// root -l 'plot/plot_eec_perpcone.C("<jobid>", "40", "60", "OO", "_ppfree")'
 
 using namespace std;
 
@@ -89,7 +93,7 @@ void FormatHist(TLegend *l, TH1 *hist, std::string text, int markercolor = 1, in
     hist->SetLineColor(markercolor);
     hist->SetMarkerColor(markercolor);
     hist->SetMarkerStyle(markerstyle);
-    hist->SetMarkerSize(0.5);
+    hist->SetMarkerSize(1.0);
     // l->AddEntry(hist, text.c_str(), "pl");
 
     hist->GetYaxis()->SetTitleOffset(1.05);
@@ -125,9 +129,9 @@ TLine *drawHoriLine(double x1, double x2, double y1, int color, int linestyle = 
 void addLegendInfo(TLegend *l, TString jetR, TString plot_text)
 {
     l->SetTextSize(0.045);
-    l->AddEntry("NULL", "pp jets + OO 0#minus100% " + plot_text, "h");
+    l->AddEntry("NULL", "pp jets + OO 0#minus10% " + plot_text, "h");
     // l->AddEntry("NULL", "#sqrt{#it{s}} = 5.02 TeV, #hat{#it{p}}_{T} > 90 GeV", "h");
-    l->AddEntry("NULL", "Anti-#it{k}_{T} full jets, #it{R} = " + jetR, "h");
+    l->AddEntry("NULL", "Anti-#it{k}_{T} ch. jets, #it{R} = " + jetR, "h");
     l->AddEntry("NULL", "#it{p}_{T}^{track} > 1 GeV/#it{c}", "h");
     l->SetTextSize(0.037);
     l->SetBorderSize(0);
@@ -170,7 +174,8 @@ void plot_eec_perpcone(std::string file_name, std::string pt_min, std::string pt
     gStyle->SetOptStat(0);
     SetStyle();
 
-    std::string infile = "/rstorage/youqi/" + file_name + "/AnalysisResultsFinal.root";
+    // std::string infile = "/rstorage/youqi/" + file_name + "/AnalysisResultsFinal.root";
+    std::string infile = "/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/" + file_name + "/AnalysisResultsFinal.root";
     // std::string infile  = "/home/youqi/alian/alian/output/" + file_name + "embed_111226.root";
     std::string jetR    = "04";
     std::string jetR_str = "0.4";
@@ -191,19 +196,9 @@ void plot_eec_perpcone(std::string file_name, std::string pt_min, std::string pt
 
     // Same jet-count normalization as plot_eec.C for combined_matched.
     // embed_cs.py names it sub_pTg_matched, embed_perpcone.py combined_pTg_matched
-    TH1 *h_JetPt = (TH1 *)f->Get("sub_pTg_matched");
-    if (!h_JetPt)
-    {
-        h_JetPt = (TH1 *)f->Get("combined_pTg_matched");
-    }
-    if (!h_JetPt)
-    {
-        std::cerr << "Missing jet pT histogram sub_pTg_matched or combined_pTg_matched" << std::endl;
-        f->Close();
-        delete f;
-        return;
-    }
-    double njets = h_JetPt->Integral(h_JetPt->FindBin(pt_lo), h_JetPt->FindBin(pt_hi));
+    TH1 *h_JetPt = (TH1 *)f->Get("pp_gen_pTg_matched");
+    h_JetPt->GetXaxis()->SetRangeUser(pt_lo, pt_hi);
+    double njets = h_JetPt->Integral();
     std::cout << sample << ": number of jets = " << njets << std::endl;
     if (njets <= 0)
     {
@@ -215,7 +210,8 @@ void plot_eec_perpcone(std::string file_name, std::string pt_min, std::string pt
     // "all" is the combined EEC itself; the others are suffixes of it.
     const std::vector<std::string> terms = {"all", "sigsig", "sigbkg", "bkgbkg", "jetperp", "perpperp", "perp1perp2"};
     std::vector<std::string> sets = {"aa", "bb", "ab", "sum"};
-    if (perp_suffix.empty())
+    const bool has_sdjet = perp_suffix.empty() || f->GetListOfKeys()->Contains((sample + "_sdjet_eec_jetperp" + perp_suffix).c_str());
+    if (has_sdjet)
     {
         sets.push_back("sdjet");
     }
@@ -230,14 +226,14 @@ void plot_eec_perpcone(std::string file_name, std::string pt_min, std::string pt
 
     for (const std::string &xy : {std::string("aa"), std::string("bb"), std::string("ab")})
     {
-        double scale = (xy == "ab") ? 2.0 : 1.0; // eec_ab is filled in one orientation
+        double scale = (xy == "ab") ? AbScale(f, sample + "_eec_ab") : 1.0; // 2 for old files
         for (const std::string &term : terms)
         {
             std::string hname = sample + "_eec_" + xy + (term == "all" ? "" : "_" + term) + suffix_for(term);
             h[xy][term] = LoadAndProcess(f, hname.c_str(), pt_lo, pt_hi, njets, scale);
         }
     }
-    // Groomed EEC: aa + bb + 2ab (ab already scaled by 2 above).
+    // Groomed EEC: aa + bb + 2ab (ab counts both orders after the scaling above).
     for (const std::string &term : terms)
     {
         if (!h["aa"][term] || !h["bb"][term] || !h["ab"][term])
@@ -249,17 +245,17 @@ void plot_eec_perpcone(std::string file_name, std::string pt_min, std::string pt
         h["sum"][term]->Add(h["bb"][term]);
         h["sum"][term]->Add(h["ab"][term]);
     }
-    // Inclusive EEC for jets that passed SD (no perp_suffix variant)
-    if (perp_suffix.empty())
+    // Inclusive EEC for jets that passed SD
+    if (has_sdjet)
     {
         for (const std::string &term : terms)
         {
-            std::string hname = sample + "_sdjet_eec" + (term == "all" ? "" : "_" + term);
+            std::string hname = sample + "_sdjet_eec" + (term == "all" ? "" : "_" + term) + suffix_for(term);
             h["sdjet"][term] = LoadAndProcess(f, hname.c_str(), pt_lo, pt_hi, njets);
         }
     }
 
-    std::string outfile = "/home/youqi/alian/alian/output/eec_perpcone_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + perp_suffix + ".root";
+    std::string outfile = "/global/cfs/cdirs/alice/youqi/alian/alian/output/eec_perpcone_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + perp_suffix + ".root";
     TFile *f_out = new TFile(outfile.c_str(), "RECREATE");
 
     for (const std::string &set : sets)
@@ -317,7 +313,7 @@ void plot_eec_perpcone(std::string file_name, std::string pt_min, std::string pt
             TH1D *h1 = cfg.hist;
             FormatHist(l, h1, cfg.label, cfg.color, cfg.marker);
             h1->GetXaxis()->SetRangeUser(0.01, 0.4);
-            h1->GetYaxis()->SetRangeUser(0, 6);
+            h1->GetYaxis()->SetRangeUser(0, 3);
             h1->GetXaxis()->SetTitle("#it{R}_{L}");
             h1->GetYaxis()->SetTitle("#Sigma_{EEC}(#it{R}_{L})");
             h1->SetTitle(("EEC " + set + (perp_suffix.empty() ? "" : ", perp terms " + perp_suffix)).c_str());
@@ -333,7 +329,7 @@ void plot_eec_perpcone(std::string file_name, std::string pt_min, std::string pt
         }
         l->Draw("same");
 
-        std::string fname = "/home/youqi/alian/alian/output/eec_perpcone_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + perp_suffix + "_" + set + ".pdf";
+        std::string fname = "/global/cfs/cdirs/alice/youqi/alian/alian/output/eec_perpcone_R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name + perp_suffix + "_" + set + ".pdf";
         c->SaveAs(fname.c_str());
         delete c;
         delete l;

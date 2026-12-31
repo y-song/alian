@@ -11,6 +11,9 @@
 #include <TLegend.h>
 #include <TLine.h>
 #include <TFile.h>
+
+#include "eec_ab_scale.h"
+
 // Example Usage:
 // data output:
 // root -l 'plot/plot_data_eec.C("<jobid>", "40", "60")'
@@ -204,7 +207,7 @@ void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max
     TH1D *h_sdjet_eec = LoadAndProcess(f, sdjet_eec_name.c_str(), pt_lo, pt_hi, njets);
     TH1D *h_aa = LoadAndProcess(f, (subjet_prefix + "aa").c_str(), pt_lo, pt_hi, njets);
     TH1D *h_bb = LoadAndProcess(f, (subjet_prefix + "bb").c_str(), pt_lo, pt_hi, njets);
-    TH1D *h_ab = LoadAndProcess(f, (subjet_prefix + "ab").c_str(), pt_lo, pt_hi, njets, 2.0);
+    TH1D *h_ab = LoadAndProcess(f, (subjet_prefix + "ab").c_str(), pt_lo, pt_hi, njets, AbScale(f, subjet_prefix + "ab"));
     // TH1D *h_rg  = LoadAndProcess(f, "rg", pt_lo, pt_hi, njets);
     // TH1D *h_zg  = LoadAndProcess(f, "zg", pt_lo, pt_hi, njets);
 
@@ -212,7 +215,7 @@ void plot_data_eec(std::string file_name, std::string pt_min, std::string pt_max
     if (h_aa && h_bb && h_ab) {
         h_sdjet_groomed_eec = (TH1D *)h_aa->Clone("h_sdjet_groomed_eec");
         h_sdjet_groomed_eec->Add(h_bb);
-        h_sdjet_groomed_eec->Add(h_ab); // eec_ab was already scaled by 2
+        h_sdjet_groomed_eec->Add(h_ab); // eec_ab already counts both orders (AbScale)
     }
     // {hist name in file, legend label, color, marker style}
     struct HistConfig {

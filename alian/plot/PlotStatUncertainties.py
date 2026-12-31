@@ -9,8 +9,8 @@ binned in the constituent-subtracted groomed jet pT (pT,g^sub):
                                           RL_EDGES (24 log bins, 0.01-1)
   sub_pTg                                 N_jets per pT,g^sub bin (same SD and
                                           pT,g > pt_min_jet selection as the EECs)
-data_eec_ab holds one orientation; it is scaled by 2 to match her A x B
-convention (both orientations). Relative uncertainties don't change.
+data_eec_ab is brought to her A x B convention (both orientations): scaled by 2 for
+older files, which hold one orientation (told apart by the histogram title). Relative uncertainties don't change.
 Jet R and z_cut in the titles come from the data.yaml copied into the job directory.
 
 The stored per-bin errors are sqrt(sum w^2) (weighted-count errors). The 1/N_jets
@@ -49,8 +49,6 @@ CONFIG_FILE = "data.yaml"
 
 COMPONENTS = ["AA", "BB", "AB"]
 COMPONENT_HISTS = {"AA": "data_eec_aa", "BB": "data_eec_bb", "AB": "data_eec_ab"}
-# data_eec_ab stores one orientation of the A x B pairs
-COMPONENT_SCALE = {"AA": 1.0, "BB": 1.0, "AB": 2.0}
 NJETS_HIST = "sub_pTg"
 COMPONENT_LABELS = {"AA": "A$\\times$A", "BB": "B$\\times$B", "AB": "A$\\times$B"}
 COMPONENT_LABELS_PLAIN = {"AA": "AxA", "BB": "BxB", "AB": "AxB"}
@@ -87,6 +85,14 @@ def edge_indices(src_edges, edges, what):
             print(f"WARNING: {what} edge {x:g} is not a source bin edge; using {src_edges[i]:g}")
         idx.append(i)
     return idx
+
+
+def component_scale(f, comp):
+    """2 for AB in files from before 12/30/26 (one orientation), otherwise 1; same rule as eec_ab_scale.h."""
+    name = COMPONENT_HISTS[comp]
+    if comp != "AB" or name not in f:
+        return 1.0
+    return 1.0 if "both orders" in f[name].title else 2.0
 
 
 def read_hist(f, name, jetpt, scale=1.0):
@@ -144,7 +150,7 @@ def collect_dataset(path):
     for comp in COMPONENTS:
         results[comp] = {}
         for jetpt in JET_PT_BINS:
-            got = read_hist(f, COMPONENT_HISTS[comp], jetpt, COMPONENT_SCALE[comp])
+            got = read_hist(f, COMPONENT_HISTS[comp], jetpt, component_scale(f, comp))
             if got is None:
                 print(f"WARNING: {COMPONENT_HISTS[comp]} not found in {path}")
                 continue

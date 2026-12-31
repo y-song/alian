@@ -22,9 +22,12 @@ ASSIGN_A, ASSIGN_B, ASSIGN_NONE = 0, 1, 2
 # user_index = offset - its index
 RECLUSTER_SCALE = 1e-50
 PERP_INDEX_OFFSET = -10_000_000
+# weight of a pair in each perp-cone term: jetperp and perpperp hold the pairs of both cones
+# and are averaged over the two, (J x P1 + J x P2) / 2 and (P1 x P1 + P2 x P2) / 2
+PERP_TERM_WEIGHTS = {"jetperp": 0.5, "perpperp": 0.5, "perp1perp2": 1.0}
 # particles fully removed by CS are kept with pT = 1e-50 (constituent_subtractor
 # remove_zero_pt_particles: false); constituents below this pT (these and explicit ghosts,
-# pT ~ 1e-100) are not counted as real
+# pT ~ 1e-100) are not counted as real by real_trk_selector (raw_jet does keep the former)
 CS_ZERO_PT = 1e-40
 
 
@@ -41,7 +44,7 @@ class SubjetEECMixin:
       self.hists              booked histograms (Output.hists)
       self.pt_min_eec         minimum track pT for EEC pairs
       self.z_cut              soft-drop z_cut
-      self.perpcone_R         perp-cone radius (_perpcone_parts)
+      self.perpcone_R         perp-cone radius (perp_cones)
     and then call self.init_eec_tools().
     """
 
@@ -129,13 +132,13 @@ class SubjetEECMixin:
     def raw_jet(cs_jet, parts):
         """
         Match the constituents of a subtracted jet (or subjet) with the pre-subtracted
-        particles through user_index. Particles fully removed by CS (kept with pT = 1e-50,
-        remove_zero_pt_particles: false) are dropped: only constituents with subtracted
-        pT > CS_ZERO_PT get their raw particle.
+        particles through user_index. This includes particles fully removed by CS, which are
+        kept with pT = 1e-50 (remove_zero_pt_particles: false): the perp cones contain all
+        tracks, so the jet has to as well for the perp-cone subtraction.
 
         Returns a PseudoJet joined from the raw particles of cs_jet.
         """
-        indices = {c.user_index() for c in cs_jet.constituents() if not c.is_pure_ghost() and c.pt() > CS_ZERO_PT} # {}: set
+        indices = {c.user_index() for c in cs_jet.constituents() if not c.is_pure_ghost()} # {}: set
         return fj.join(std.vector[fj.PseudoJet]([p for p in parts if p.user_index() in indices]))
 
     # -----------------------------------------------------------------------
@@ -148,28 +151,37 @@ class SubjetEECMixin:
         p1, p2 = pair
         return delta_R(p1, p2), p1.pt() * p2.pt() / (ew_denom * ew_denom)
 
+    def subjet_pairs(self, subjet_a, subjet_b):
+        """Return {lab: list of (p1, p2)}, lab in ("aa", "ab", "bb"), for the tracks of the
+        subjets passing self.eec_trk_selector."""
+        tracks_a = self.eec_trk_selector.select_from(subjet_a.constituents())
+        tracks_b = self.eec_trk_selector.select_from(subjet_b.constituents())
+        return {
+            "aa": list(itertools.combinations(tracks_a, 2)),
+            "ab": list(itertools.product(tracks_a, tracks_b)),
+            "bb": list(itertools.combinations(tracks_b, 2)),
+        }
+        
     # -----------------------------------------------------------------------
     # 2D EECs
+    #
+    # Both orders of a pair are counted, for ab as well: each pair is filled once with weight 2w.
+    # (Filling it twice with w gives the same content, but errors too small by sqrt(2).)
+    # Outputs from before 12/30/26 have ab with weight w; plot/eec_ab_scale.h tells them apart by
+    # the histogram title ("both orders" in the config), so keep that text in the ab titles.
     # -----------------------------------------------------------------------
 
     def do_eec(self, jet, hist_name, *, ew_denom, jet_pt_bin, event_weight=1.0):
         tracks = self.eec_trk_selector.select_from(jet.constituents())
-        self.fill_eec_pairs(itertools.permutations(tracks, 2), hist_name, ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
+        self.fill_eec_pairs(itertools.combinations(tracks, 2), hist_name, ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
 
     def do_subjet_eec(self, jet, subjet_a, subjet_b, prefix, *, ew_denom, jet_pt_bin, event_weight=1.0, rg=None):
         """Fill {prefix}_sdjet_eec, _eec_aa, _eec_bb, _eec_ab and _rg, binned by groomed pT.
         rg is the value filled in _rg; default delta_R(subjet_a, subjet_b). Pass it when jet and
         subjets are raw-particle jets whose axes are not the groomed subjets'."""
-        tracks = self.eec_trk_selector.select_from(jet.constituents())
-        tracks_a = self.eec_trk_selector.select_from(subjet_a.constituents())
-        tracks_b = self.eec_trk_selector.select_from(subjet_b.constituents())
-        for lab, pairs in (
-            ('sdjet_eec', itertools.permutations(tracks, 2)), # jet passes SD, but this includes stuff removed by SD
-            ('eec_aa', itertools.permutations(tracks_a, 2)),
-            ('eec_bb', itertools.permutations(tracks_b, 2)),
-            ('eec_ab', itertools.product(tracks_a, tracks_b)),
-        ):
-            self.fill_eec_pairs(pairs, f'{prefix}_{lab}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
+        self.do_eec(jet, f'{prefix}_sdjet_eec', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight) # jet passes SD, but this includes stuff removed by SD
+        for lab, pairs in self.subjet_pairs(subjet_a, subjet_b).items():
+            self.fill_eec_pairs(pairs, f'{prefix}_eec_{lab}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
         self.hists[f'{prefix}_rg'].Fill(jet_pt_bin, delta_R(subjet_a, subjet_b) if rg is None else rg, event_weight)
 
     def do_subjet_eec_truth(self, jet, subjet_a, subjet_b, prefix, *, ew_denom, jet_pt_bin, event_weight=1.0):
@@ -178,26 +190,22 @@ class SubjetEECMixin:
         fills {prefix}_<lab>_sigsig / _sigbkg / _bkgbkg (signal = user_index >= 0).
         Same pairs and weights as do_subjet_eec, so the three sum to {prefix}_<lab>.
         """
-        tracks = self.eec_trk_selector.select_from(jet.constituents())
-        tracks_a = self.eec_trk_selector.select_from(subjet_a.constituents())
-        tracks_b = self.eec_trk_selector.select_from(subjet_b.constituents())
         pair_types = ('bkgbkg', 'sigbkg', 'sigsig') # indexed by number of signal tracks in the pair
-        for lab, pairs in (
-            ('sdjet_eec', itertools.permutations(tracks, 2)),
-            ('eec_aa', itertools.permutations(tracks_a, 2)),
-            ('eec_bb', itertools.permutations(tracks_b, 2)),
-            ('eec_ab', itertools.product(tracks_a, tracks_b)),
-        ):
+        tracks = self.eec_trk_selector.select_from(jet.constituents())
+        all_pairs = {'sdjet_eec': itertools.combinations(tracks, 2)}
+        for lab, pairs in self.subjet_pairs(subjet_a, subjet_b).items():
+            all_pairs[f'eec_{lab}'] = pairs
+        for lab, pairs in all_pairs.items():
             for p1, p2 in pairs:
                 pair_type = pair_types[(p1.user_index() >= 0) + (p2.user_index() >= 0)] # adding 2 booleans, index will be 0, 1 or 2
                 rl, ew = self.pair_coords((p1, p2), ew_denom)
-                self.hists[f'{prefix}_{lab}_{pair_type}'].Fill(jet_pt_bin, rl, ew*event_weight)
+                self.hists[f'{prefix}_{lab}_{pair_type}'].Fill(jet_pt_bin, rl, 2*ew*event_weight) # 2w as in fill_eec_pairs
 
     def fill_eec_pairs(self, pairs, hist_name, *, ew_denom, jet_pt_bin, event_weight=1.0):
-        """Fill the 2D histogram hist_name (jet_pt_bin, R_L) once per pair, weighted by w."""
+        """Fill the 2D histogram hist_name (jet_pt_bin, R_L) once per pair, weighted by 2w (both orders)."""
         for pair in pairs:
             rl, ew = self.pair_coords(pair, ew_denom)
-            self.hists[hist_name].Fill(jet_pt_bin, rl, ew*event_weight)
+            self.hists[hist_name].Fill(jet_pt_bin, rl, 2*ew*event_weight)
 
     # -----------------------------------------------------------------------
     # 3D EECs for the unfolding, binned (pT,g, R_L, w)
@@ -205,8 +213,8 @@ class SubjetEECMixin:
     # Conventions (following unfolding/process/make_rms_etc.py, except where noted):
     #   - each unordered pair is counted ONCE: combinations for aa and bb, A x B for ab.
     #     (Differs from make_rms_etc.py, where aa, ab and bb are all 2x of mine.
-    #     The 2D *_eec_aa / _bb histograms use both orders (no self-pairs), so they are 2x the
-    #     projection; *_eec_ab uses one orientation, the same as here.)
+    #     The 2D histograms count both orders (weight 2w, no self-pairs), so they are 2x the
+    #     projection.)
     #   - w = pT_i pT_j / ew_denom^2 with the pT of the tracks given (raw tracks for CS jets);
     #     ew_denom and jet_pt_bin are passed by the caller, as in do_subjet_eec (both are
     #     pT,g for now: subtracted pT,g for CS jets).
@@ -219,17 +227,6 @@ class SubjetEECMixin:
         w normalized by ew_denom (both usually pT,g)."""
         for lab, pairs in self.subjet_pairs(subjet_a, subjet_b).items():
             self.fill_eec_pairs_3d(pairs, f'h3_{prefix}_eec_{lab}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
-
-    def subjet_pairs(self, subjet_a, subjet_b):
-        """Return {lab: list of (p1, p2)}, lab in ("aa", "ab", "bb"), for the tracks of the
-        subjets passing self.eec_trk_selector."""
-        tracks_a = self.eec_trk_selector.select_from(subjet_a.constituents())
-        tracks_b = self.eec_trk_selector.select_from(subjet_b.constituents())
-        return {
-            "aa": list(itertools.combinations(tracks_a, 2)),
-            "ab": list(itertools.product(tracks_a, tracks_b)),
-            "bb": list(itertools.combinations(tracks_b, 2)),
-        }
 
     def fill_eec_pairs_3d(self, pairs, hist_name, *, ew_denom, jet_pt_bin, event_weight=1.0):
         """Fill the 3D histogram hist_name (jet_pt_bin, R_L, w) once per pair."""
@@ -288,64 +285,83 @@ class SubjetEECMixin:
     # perp cone
     # -----------------------------------------------------------------------
 
-    def do_subjet_eec_perpcone(self, jet, subjet_a, subjet_b, jet_raw, subjet_a_raw, subjet_b_raw, combined, prefix, *, ew_denom, jet_pt_bin, event_weight=1.0):
+    def perp_cones(self, jet, parts):
         """
-        Fill perp-cone EEC terms for the SD jet and for subjets A and B of jet.
-
-        jet, subjet_a, subjet_b: the CS jet and subjets.
-        jet_raw, subjet_a_raw, subjet_b_raw: the raw counterparts of the CS jet 
-        and subjets (see raw_jet), which give the jet-side tracks.
-        combined: the raw combined event, from which the perp cones are taken.
+        The perp cones of jet at +90 and -90 degrees, filled from parts (e.g. the raw combined event),
+        as a list of two (perp, perp_a, perp_b, categories).
+        Build them once per jet and pass them to the methods below.
         """
-        perp1 = self.eec_trk_selector.select_from(self._perpcone_parts(jet, combined, +np.pi/2)) # a list of PseudoJets
-        perp2 = self.eec_trk_selector.select_from(self._perpcone_parts(jet, combined, -np.pi/2))
-        perp1_a, perp1_b, perp1_categories = self._assign_to_subjets(jet, perp1) # lists of PseudoJets, list of ASSIGN_*
-        perp2_a, perp2_b, perp2_categories = self._assign_to_subjets(jet, perp2)
-        self._fill_assign_diagnostics(perp1_categories + perp2_categories, delta_R(subjet_a, subjet_b), prefix, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
+        cones = []
+        for dphi in (+np.pi/2, -np.pi/2):
+            axis = fj.PseudoJet()
+            axis.reset_PtYPhiM(jet.perp(), jet.rapidity(), jet.phi() + dphi, jet.m())
+            perp = [] # copies of the particles within perpcone_R of axis, rotated back by -dphi onto the jet
+            for part in parts:
+                if delta_R(axis, part) > self.perpcone_R:
+                    continue
+                p = fj.PseudoJet()
+                p.reset_PtYPhiM(part.pt(), part.rapidity(), part.phi() - dphi, part.m())
+                p.set_user_index(part.user_index())
+                perp.append(p)
+            perp = self.eec_trk_selector.select_from(perp)
+            cones.append((perp, *self._assign_to_subjets(jet, perp)))
+        return cones
 
+    def do_subjet_eec_perpcone(self, cones, subjet_a, subjet_b, jet_raw, subjet_a_raw, subjet_b_raw, prefix, *, ew_denom, jet_pt_bin, event_weight=1.0, suffix=""):
+        """
+        Fill {prefix}_{sdjet_eec,eec_aa,eec_ab,eec_bb}_{jetperp,perpperp,perp1perp2}{suffix}.
+
+        cones: perp_cones of the CS jet.
+        subjet_a, subjet_b: the CS subjets.
+        jet_raw, subjet_a_raw, subjet_b_raw: the raw counterparts of the CS jet and subjets (see raw_jet), which give the jet-side tracks.
+        suffix: for a variant with other tracks in the cones; the A/B assignment diagnostics are filled only without a suffix.
+        """
+        (perp1, _, _, categories1), (perp2, _, _, categories2) = cones
+        if not suffix:
+            self._fill_assign_diagnostics(categories1 + categories2, delta_R(subjet_a, subjet_b), prefix, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
+
+        # sdjet: all tracks of the jet and of the cones, no 3D version
         tracks = self.eec_trk_selector.select_from(jet_raw.constituents())
+        for term, pairs in self._same_jet_perp_pairs(tracks, perp1, perp2).items():
+            self.fill_eec_pairs(pairs, f'{prefix}_sdjet_eec_{term}{suffix}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=PERP_TERM_WEIGHTS[term]*event_weight)
+
+        # aa, ab, bb
+        for lab, terms in self.perpcone_pairs(cones, subjet_a_raw, subjet_b_raw).items():
+            for term, pairs in terms.items():
+                self.fill_eec_pairs(pairs, f'{prefix}_eec_{lab}_{term}{suffix}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=PERP_TERM_WEIGHTS[term]*event_weight)
+
+    def perpcone_pairs(self, cones, subjet_a_raw, subjet_b_raw):
+        """
+        Perp-cone pairs for the EECs: {lab: {term: list of (p1, p2)}}, lab in
+        ("aa", "ab", "bb"), term in ("jetperp", "perpperp", "perp1perp2"); cones from perp_cones.
+
+        Each unordered pair is listed once, as in subjet_pairs. jetperp and perpperp hold the
+        pairs of both cones: fill every pair with weight PERP_TERM_WEIGHTS[term]. Then, with
+        J = subjet_pairs:
+          sig-bkg = jetperp - perp1perp2, bkg-bkg = perpperp, sig-sig = J - jetperp + perp1perp2 - perpperp
+        """
+        (_, perp1_a, perp1_b, _), (_, perp2_a, perp2_b, _) = cones
         tracks_a = self.eec_trk_selector.select_from(subjet_a_raw.constituents())
         tracks_b = self.eec_trk_selector.select_from(subjet_b_raw.constituents())
+        return {
+            "aa": self._same_jet_perp_pairs(tracks_a, perp1_a, perp2_a),
+            # one track from A and one from B, and either can be the background one
+            "ab": {
+                "jetperp": list(itertools.product(tracks_a, perp1_b + perp2_b)) + list(itertools.product(perp1_a + perp2_a, tracks_b)),
+                "perpperp": list(itertools.product(perp1_a, perp1_b)) + list(itertools.product(perp2_a, perp2_b)),
+                "perp1perp2": list(itertools.product(perp1_a, perp2_b)) + list(itertools.product(perp2_a, perp1_b)),
+            },
+            "bb": self._same_jet_perp_pairs(tracks_b, perp1_b, perp2_b),
+        }
 
-        terms = [] # (lab, jet-P1 pairs, P1-P1 pairs, P1-P2 pairs)
-        # inclusive, eec_aa and eec_bb
-        for lab, jet_tracks, p1, p2 in (
-            ('sdjet_eec', tracks, perp1, perp2),
-            ('eec_aa', tracks_a, perp1_a, perp2_a),
-            ('eec_bb', tracks_b, perp1_b, perp2_b),
-        ):
-            terms.append((
-                lab,
-                itertools.chain(itertools.product(jet_tracks, p1), itertools.product(p1, jet_tracks)),
-                itertools.permutations(p1, 2),
-                itertools.chain(itertools.product(p1, p2), itertools.product(p2, p1)),
-            ))
-        # eec_ab
-        terms.append((
-            'eec_ab',
-            itertools.chain(itertools.product(tracks_a, perp1_b), itertools.product(perp1_a, tracks_b)),
-            itertools.product(perp1_a, perp1_b),
-            itertools.chain(itertools.product(perp1_a, perp2_b), itertools.product(perp2_a, perp1_b)),
-        ))
-
-        for lab, jetperp, perpperp, perp1perp2 in terms:
-            self.fill_eec_pairs(jetperp, f"{prefix}_{lab}_jetperp", ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
-            self.fill_eec_pairs(perpperp, f"{prefix}_{lab}_perpperp", ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
-            self.fill_eec_pairs(perp1perp2, f"{prefix}_{lab}_perp1perp2", ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=event_weight)
-
-    def _perpcone_parts(self, ref_jet, parts, dphi):
-        """Return copies of parts within perpcone_R of ref_jet rotated by dphi, rotated back by -dphi."""
-        perpcone = fj.PseudoJet()
-        perpcone.reset_PtYPhiM(ref_jet.perp(), ref_jet.rapidity(), ref_jet.phi() + dphi, ref_jet.m())
-        rotated = []
-        for part in parts:
-            if delta_R(perpcone, part) > self.perpcone_R:
-                continue
-            p = fj.PseudoJet()
-            p.reset_PtYPhiM(part.pt(), part.rapidity(), part.phi() - dphi, part.m())
-            p.set_user_index(part.user_index())
-            rotated.append(p)
-        return rotated
+    @staticmethod
+    def _same_jet_perp_pairs(jet_tracks, p1, p2):
+        """{term: pairs} when both tracks come from the same (sub)jet: aa, bb and sdjet."""
+        return {
+            "jetperp": list(itertools.product(jet_tracks, p1 + p2)),
+            "perpperp": list(itertools.combinations(p1, 2)) + list(itertools.combinations(p2, 2)),
+            "perp1perp2": list(itertools.product(p1, p2)),
+        }
 
     def _assign_to_subjets(self, jet, perp):
         """

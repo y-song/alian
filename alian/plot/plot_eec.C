@@ -12,6 +12,8 @@
 #include <TLegend.h>
 #include <TLine.h>
 #include <TFile.h>
+
+#include "eec_ab_scale.h"
 // Example Usage:
 // root -l 'plot/plot_eec.C("1652402", "100", "120", "(vacuum) pp")'
 // root -l 'plot/plot_eec.C("PbPb_100GeV", "100", "120", "PbPb 0#minus10%")'
@@ -205,7 +207,8 @@ void plot_eec(std::string file_name, std::string pt_min, std::string pt_max, std
             std::cerr << "Missing jet pT histogram for " << sample << std::endl;
             continue;
         }
-        double njets = h_JetPt->Integral(h_JetPt->FindBin(pt_lo), h_JetPt->FindBin(pt_hi));
+        h_JetPt->GetXaxis()->SetRangeUser(pt_lo, pt_hi); // same pT bins as the EEC projection in LoadAndProcess
+        double njets = h_JetPt->Integral();
         std::cout << sample << ": number of jets = " << njets << std::endl;
         if (njets <= 0)
             continue;
@@ -215,7 +218,7 @@ void plot_eec(std::string file_name, std::string pt_min, std::string pt_max, std
         TH1D *h_sdjet_eec = nullptr; // LoadAndProcess(f, (sample + "_sdjet_eec").c_str(), pt_lo, pt_hi, njets);
         TH1D *h_aa = LoadAndProcess(f, (sample + "_eec_aa").c_str(), pt_lo, pt_hi, njets);
         TH1D *h_bb = LoadAndProcess(f, (sample + "_eec_bb").c_str(), pt_lo, pt_hi, njets);
-        TH1D *h_ab = LoadAndProcess(f, (sample + "_eec_ab").c_str(), pt_lo, pt_hi, njets, 2.0);
+        TH1D *h_ab = LoadAndProcess(f, (sample + "_eec_ab").c_str(), pt_lo, pt_hi, njets, AbScale(f, sample + "_eec_ab"));
         TH1D *h_rg = nullptr; // LoadAndProcess(f, (sample + "_rg").c_str(), pt_lo, pt_hi, njets);
 
         TH1D *h_sdjet_groomed_eec = nullptr;
@@ -223,7 +226,7 @@ void plot_eec(std::string file_name, std::string pt_min, std::string pt_max, std
         {
             h_sdjet_groomed_eec = (TH1D *)h_aa->Clone("h_sdjet_groomed_eec");
             h_sdjet_groomed_eec->Add(h_bb);
-            h_sdjet_groomed_eec->Add(h_ab); // eec_ab was already scaled by 2
+            h_sdjet_groomed_eec->Add(h_ab); // eec_ab already counts both orders (AbScale)
         }
         struct HistConfig
         {

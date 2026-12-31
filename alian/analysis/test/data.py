@@ -78,7 +78,7 @@ class DataAnalysis(SubjetEECMixin, AnalysisBase):
             self.do_subjet_eec(j_raw, subjet_a_raw, subjet_b_raw, "data", ew_denom=gj_pt, jet_pt_bin=gj_pt, rg=delta_R(subjet_a, subjet_b))
             self.do_subjet_eec_3d(subjet_a_raw, subjet_b_raw, "data", ew_denom=gj_pt, jet_pt_bin=gj_pt)
             if self.do_perpcone:
-                self.do_subjet_eec_perpcone(j, subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, self.tracks, "data", ew_denom=gj_pt, jet_pt_bin=gj_pt)
+                self.do_subjet_eec_perpcone(self.perp_cones(j, self.tracks), subjet_a, subjet_b, j_raw, subjet_a_raw, subjet_b_raw, "data", ew_denom=gj_pt, jet_pt_bin=gj_pt)
 
     def finalize(self):
         self.hists['track_pT'].Scale(1, "width")
