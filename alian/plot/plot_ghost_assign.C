@@ -13,17 +13,19 @@
 #include <TLine.h>
 #include <TFile.h>
 // Ghost-based A/B assignment diagnostics for the perp-cone subjet EECs filled by
-// analysis/test/embed_perpcone.py (combined_matched only). Draws projections of
+// analysis/test/embed_cs.py (combined_matched only). Draws projections of
 //   perp_ghost_dR_{a,b,none}   dR of perp-cone particle to its closest ghost, in the pT_g range
-//                              (unit-normalized shapes)
-//   perp_assign                fraction of perp-cone particles assigned to A, B, neither vs pT_g
-//   perp_assign_rg             same vs R_g (all pT_g)
+//                              (unit-normalized shapes); not filled by embed_cs.py, skipped if missing
+//   perp_assign_ghost          fraction of perp-cone particles assigned to A, B, neither by closest ghost vs pT_g
+//   perp_assign_rg_ghost       same vs R_g (all pT_g)
 //   area_{a,b}                 area of subjets A and B, in the pT_g range (unit-normalized shapes);
 //                              read as sub_area_{a,b}_sub_pTg_matched (embed_cs.py) if present,
 //                              else combined_matched_area_{a,b}
-//   perp_assign[_rg]_recl      perp_assign[_rg] with the perp-cone particles assigned by reclustering,
-//                              overlaid on the ghost assignment (open vs filled markers); filled only
-//                              with analysis.perp_recluster_closure: true
+//   perp_assign[_rg]           same with the assignment by reclustering (used for the EECs), overlaid on
+//                              the ghost assignment (open vs filled markers)
+// The ghost histograms are filled only with patches/ghost_assign.patch applied; job 64254270 has them.
+// Outputs of the old embed_perpcone.py use other names (perp_assign[_rg] = ghost, perp_assign[_rg]_recl =
+// reclustering) and do not work with this macro.
 // Compare outputs for decreasing oo.jet_finder.ghost_area to check convergence.
 // Example Usage:
 // root -l 'plot/plot_ghost_assign.C("2013681", "40", "60", "OO")'
@@ -108,8 +110,8 @@ void FormatHist(TLegend *l, TH1 *hist, std::string text, int markercolor = 1, in
 void addLegendInfo(TLegend *l, TString jetR, TString plot_text)
 {
     l->SetTextSize(0.045);
-    l->AddEntry("NULL", "pp jets + OO 0#minus100% " + plot_text, "h");
-    l->AddEntry("NULL", "Anti-#it{k}_{T} full jets, #it{R} = " + jetR, "h");
+    l->AddEntry("NULL", "pp jets + OO 0#minus10% " + plot_text, "h");
+    l->AddEntry("NULL", "Anti-#it{k}_{T} ch. jets, #it{R} = " + jetR, "h");
     l->AddEntry("NULL", "#it{p}_{T}^{track} > 1 GeV/#it{c}", "h");
     l->SetTextSize(0.037);
     l->SetBorderSize(0);
@@ -227,11 +229,11 @@ void plot_ghost_assign(std::string file_name, std::string pt_min, std::string pt
     SetStyle();
 
     // std::string infile = "/rstorage/youqi/" + file_name + "/AnalysisResultsFinal.root";
-    std::string infile  = "/home/youqi/alian/alian/output/" + file_name + ".root";
+    std::string infile  = "/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/" + file_name + "/AnalysisResultsFinal.root";
     std::string jetR = "04";
     std::string jetR_str = "0.4";
     const std::string sample = "combined_matched";
-    const std::string outdir = "/home/youqi/alian/alian/output/";
+    const std::string outdir = "/global/cfs/cdirs/alice/youqi/alian/alian/output/";
     const std::string tag = "R" + jetR + "_" + pt_min + "_" + pt_max + "_" + file_name;
 
     std::cout << "pt min: " << pt_min << ", pt max: " << pt_max << std::endl;
@@ -251,7 +253,7 @@ void plot_ghost_assign(std::string file_name, std::string pt_min, std::string pt
     std::string outfile = outdir + "ghost_assign_" + tag + ".root";
     TFile *f_out = new TFile(outfile.c_str(), "RECREATE");
 
-    // Category bins of the 'assign' axis (bin = category + 1), as in embed_perpcone.py:
+    // Category bins of the 'assign' axis (bin = category + 1), as in embed_cs.py:
     // ASSIGN_A, ASSIGN_B, ASSIGN_NONE.
     const int kColors[3] = {kBlue, kGreen + 2, kRed};
     const int kMarkers[3] = {kFullCircle, 33, 21};
@@ -281,8 +283,8 @@ void plot_ghost_assign(std::string file_name, std::string pt_min, std::string pt
                     outdir + "ghost_dR_" + tag + ".pdf");
     }
 
-    // 2) Perp-cone assignment fractions vs pT_g; integrated fractions in the pT_g range printed.
-    TH2 *h2_assign = GetHist2D(f, sample + "_perp_assign");
+    // 2) Ghost assignment fractions vs pT_g; integrated fractions in the pT_g range printed.
+    TH2 *h2_assign = GetHist2D(f, sample + "_perp_assign_ghost");
     if (h2_assign)
     {
         std::vector<HistConfig> configs;
@@ -290,18 +292,18 @@ void plot_ghost_assign(std::string file_name, std::string pt_min, std::string pt
         {
             TH1D *h1 = CategoryFraction(h2_assign, i + 1, Form("h_%s_perp_assign_frac_%s", sample.c_str(), assign_labels[i]), pt_rebin);
             h1->GetXaxis()->SetRangeUser(10., 200.);
-            std::cout << "perp_assign " << assign_labels[i] << " fraction in pT_g range: " << IntegratedFraction(h2_assign, i + 1, pt_lo, pt_hi) << std::endl;
+            std::cout << "perp_assign_ghost " << assign_labels[i] << " fraction in pT_g range: " << IntegratedFraction(h2_assign, i + 1, pt_lo, pt_hi) << std::endl;
             f_out->cd();
             h1->Write();
             configs.push_back({assign_labels[i], kColors[i], kMarkers[i], h1});
         }
-        DrawAndSave(configs, "Perp-cone particle assignment", "#it{p}_{T,g}^{sub} (GeV/#it{c})",
+        DrawAndSave(configs, "Perp-cone particle assignment by closest ghost", "#it{p}_{T,g}^{sub} (GeV/#it{c})",
                     "fraction of perp-cone particles", 0., 1.5, false, false, jetR_str, "",
                     outdir + "perp_assign_" + tag + ".pdf");
     }
 
-    // 3) Perp-cone assignment fractions vs R_g (all pT_g).
-    TH2 *h2_assign_rg = GetHist2D(f, sample + "_perp_assign_rg");
+    // 3) Ghost assignment fractions vs R_g (all pT_g).
+    TH2 *h2_assign_rg = GetHist2D(f, sample + "_perp_assign_rg_ghost");
     if (h2_assign_rg)
     {
         std::vector<HistConfig> configs;
@@ -313,7 +315,7 @@ void plot_ghost_assign(std::string file_name, std::string pt_min, std::string pt
             h1->Write();
             configs.push_back({assign_labels[i], kColors[i], kMarkers[i], h1});
         }
-        DrawAndSave(configs, "Perp-cone particle assignment", "#it{R}_{g}",
+        DrawAndSave(configs, "Perp-cone particle assignment by closest ghost", "#it{R}_{g}",
                     "fraction of perp-cone particles", 0., 1.5, true, false, jetR_str, "all #it{p}_{T,g}^{sub}",
                     outdir + "perp_assign_rg_" + tag + ".pdf");
     }
@@ -347,7 +349,7 @@ void plot_ghost_assign(std::string file_name, std::string pt_min, std::string pt
 
     // 5) Ghost vs reclustering assignment fractions vs pT_g (filled: ghost, open: reclustering);
     //    integrated fractions in the pT_g range printed.
-    TH2 *h2_assign_recl = GetHist2D(f, sample + "_perp_assign_recl");
+    TH2 *h2_assign_recl = GetHist2D(f, sample + "_perp_assign");
     if (h2_assign && h2_assign_recl && h2_assign_recl->GetEntries() > 0)
     {
         std::vector<HistConfig> configs;
@@ -371,7 +373,7 @@ void plot_ghost_assign(std::string file_name, std::string pt_min, std::string pt
     }
 
     // 6) Ghost vs reclustering assignment fractions vs R_g (all pT_g).
-    TH2 *h2_assign_rg_recl = GetHist2D(f, sample + "_perp_assign_rg_recl");
+    TH2 *h2_assign_rg_recl = GetHist2D(f, sample + "_perp_assign_rg");
     if (h2_assign_rg && h2_assign_rg_recl && h2_assign_rg_recl->GetEntries() > 0)
     {
         std::vector<HistConfig> configs;

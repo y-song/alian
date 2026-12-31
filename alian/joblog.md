@@ -117,6 +117,8 @@
 2067995: 12/20/26. embed_cs.py: matched pairs with gen outside the 3D truth binning no longer fill the response or h3_*_matched. see tucker's slides on match filtering.  
 NERSC 63983249: 12/26/26. embed_cs.py. First run on Perlmutter. cent_max 100 -> 10, removed the event veto of the pp event from 2036234  
 NERSC 64001287: 12/27/26. embed_cs.py: added rho vs subtracted jet pT and centrality for matched jets. oo_reuse 1 -> 5  
+NERSC 64211249: 12/30/26. embed_cs.py: added combined_matched_genpt_* (truth and perp-cone EEC terms vs pp gen pT,g)  
+NERSC 64254270: 12/30/26. embed_cs.py: added closest-ghost A/B assignment of perp-cone particles. Kept tracks removed by CS for EEC  
 
 # pp MC + thermal embedding
 NERSC 64041520: 12/27/26. Gamma function background  

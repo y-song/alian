@@ -521,7 +521,7 @@ output:
       "Matched combined EEC for SD-tagged jets (original constituents), truth bkg-bkg;#it{p}_{T,g}^{sub} (GeV);R_{L}",
       jet_pT, RL]
 
-    # --- A/B assignment diagnostics (perp cones): reclustering (used for the EECs) and closest ghost ---
+    # --- A/B assignment diagnostics (perp cones): reclustering, as used for the EECs ---
 
     combined_matched_perp_assign: [2, "combined_matched_perp_assign",
       "Perp-cone particle assignment by reclustering (0: A, 1: B, 2: neither);#it{p}_{T,g}^{sub} (GeV);category",
@@ -529,14 +529,6 @@ output:
 
     combined_matched_perp_assign_rg: [2, "combined_matched_perp_assign_rg",
       "Perp-cone particle assignment by reclustering (0: A, 1: B, 2: neither);R_{g};category",
-      RL, assign]
-
-    combined_matched_perp_assign_ghost: [2, "combined_matched_perp_assign_ghost",
-      "Perp-cone particle assignment by closest ghost (0: A, 1: B, 2: neither);#it{p}_{T,g}^{sub} (GeV);category",
-      jet_pT, assign]
-
-    combined_matched_perp_assign_rg_ghost: [2, "combined_matched_perp_assign_rg_ghost",
-      "Perp-cone particle assignment by closest ghost (0: A, 1: B, 2: neither);R_{g};category",
       RL, assign]
 
     # --- Same as the groomed combined_matched_* histograms above, but vs pp gen pT,g (analysis.fill_combined_eec_vs_gen_pt) ---
