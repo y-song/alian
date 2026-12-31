@@ -325,14 +325,20 @@ class SubjetEECMixin:
         for term, pairs in self._same_jet_perp_pairs(tracks, perp1, perp2).items():
             self.fill_eec_pairs(pairs, f'{prefix}_sdjet_eec_{term}{suffix}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=PERP_TERM_WEIGHTS[term]*event_weight)
 
-        # aa, ab, bb
+        # aa, ab, bb: same loop as do_subjet_eec_perpcone_3d
         for lab, terms in self.perpcone_pairs(cones, subjet_a_raw, subjet_b_raw).items():
             for term, pairs in terms.items():
                 self.fill_eec_pairs(pairs, f'{prefix}_eec_{lab}_{term}{suffix}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=PERP_TERM_WEIGHTS[term]*event_weight)
 
+    def do_subjet_eec_perpcone_3d(self, cones, subjet_a_raw, subjet_b_raw, prefix, *, ew_denom, jet_pt_bin, event_weight=1.0):
+        """Fill h3_{prefix}_eec_{aa,ab,bb}_{jetperp,perpperp,perp1perp2} (jet_pt_bin, R_L, w) with perpcone_pairs."""
+        for lab, terms in self.perpcone_pairs(cones, subjet_a_raw, subjet_b_raw).items():
+            for term, pairs in terms.items():
+                self.fill_eec_pairs_3d(pairs, f'h3_{prefix}_eec_{lab}_{term}', ew_denom=ew_denom, jet_pt_bin=jet_pt_bin, event_weight=PERP_TERM_WEIGHTS[term]*event_weight)
+
     def perpcone_pairs(self, cones, subjet_a_raw, subjet_b_raw):
         """
-        Perp-cone pairs for the EECs: {lab: {term: list of (p1, p2)}}, lab in
+        Perp-cone pairs for the 2D and 3D EECs: {lab: {term: list of (p1, p2)}}, lab in
         ("aa", "ab", "bb"), term in ("jetperp", "perpperp", "perp1perp2"); cones from perp_cones.
 
         Each unordered pair is listed once, as in subjet_pairs. jetperp and perpperp hold the

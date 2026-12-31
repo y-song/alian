@@ -26,7 +26,7 @@ fi
 source /global/cfs/cdirs/alice/youqi/setup.sh
 set -euo pipefail
 
-FILE_LIST=list/OO_mb.txt
+FILE_LIST=list/OO_fix.txt
 CONFIG=config/data.yaml
 ANALYSIS_CODE=analysis/test/data.py
 JOB_DIR=/global/cfs/projectdirs/alice/alicepro/hiccup/rstorage/alice/AnalysisResults/youqi/${1:-$SLURM_JOB_ID}

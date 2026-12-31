@@ -225,3 +225,50 @@ output:
     h3_data_eec_bb: [3D, "h3_data_eec_bb",
       "Data BB pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
       resp_det_pTg, resp_RL, resp_w]
+
+    # --- 3D perp-cone terms, for the scaled perp-cone correction in unfold.C (filled if do_perpcone) ---
+
+    # 2D equivalent: data_eec_aa_jetperp
+    h3_data_eec_aa_jetperp: [3D, "h3_data_eec_aa_jetperp",
+      "Data AA jet-perp pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_aa_perpperp
+    h3_data_eec_aa_perpperp: [3D, "h3_data_eec_aa_perpperp",
+      "Data AA perp-perp pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_aa_perp1perp2
+    h3_data_eec_aa_perp1perp2: [3D, "h3_data_eec_aa_perp1perp2",
+      "Data AA perp1-perp2 pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_ab_jetperp
+    h3_data_eec_ab_jetperp: [3D, "h3_data_eec_ab_jetperp",
+      "Data AB jet-perp pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_ab_perpperp
+    h3_data_eec_ab_perpperp: [3D, "h3_data_eec_ab_perpperp",
+      "Data AB perp-perp pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_ab_perp1perp2
+    h3_data_eec_ab_perp1perp2: [3D, "h3_data_eec_ab_perp1perp2",
+      "Data AB perp1-perp2 pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_bb_jetperp
+    h3_data_eec_bb_jetperp: [3D, "h3_data_eec_bb_jetperp",
+      "Data BB jet-perp pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_bb_perpperp
+    h3_data_eec_bb_perpperp: [3D, "h3_data_eec_bb_perpperp",
+      "Data BB perp-perp pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
+
+    # 2D equivalent: data_eec_bb_perp1perp2
+    h3_data_eec_bb_perp1perp2: [3D, "h3_data_eec_bb_perp1perp2",
+      "Data BB perp1-perp2 pairs, SD jets;#it{p}_{T,g}^{sub} (GeV);R_{L};#it{w}",
+      resp_det_pTg, resp_RL, resp_w]
